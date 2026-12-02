@@ -24,6 +24,23 @@ final class Do4u_Pages {
 				: __( 'The address of this site has changed. An administrator needs to connect it again.', 'do4u' );
 			printf( '<div class="notice notice-warning"><p>%s</p></div>', esc_html( $message ) );
 		}
+		if ( self::blocked() ) {
+			// Connected, but the browser will refuse to embed the tools: say so on every page, not only under Settings.
+			$message = current_user_can( 'manage_options' )
+				? Do4u_Connection::origin_problem()
+				: __( 'The tools cannot open on this site because wp-admin runs without https. An administrator needs to switch it to https.', 'do4u' );
+			printf( '<div class="notice notice-error"><p>%s</p></div>', esc_html( $message ) );
+		}
+	}
+
+	/**
+	 * Connected, but do4u.eu will not let the tools open on this address (no https). The shop tools are not
+	 * affected: they talk to do4u.eu from the server.
+	 *
+	 * @return bool
+	 */
+	private static function blocked(): bool {
+		return Do4u_Connection::is_connected() && '' !== Do4u_Connection::origin_problem();
 	}
 
 	/** Note and next step for a site that is not connected yet. */
@@ -223,7 +240,8 @@ final class Do4u_Pages {
 			return;
 		}
 		$widget = Do4u_Connection::widget();
-		echo '<p class="do4u-statusline"><span class="do4u-pill is-ok"><span class="do4u-dot" aria-hidden="true"></span>' . esc_html__( 'Connected', 'do4u' ) . '</span> <span class="do4u-origin">' . esc_html( (string) ( $widget['origin'] ?? '' ) ) . '</span>';
+		$pill   = self::blocked() ? array( 'is-warn', __( 'Connected, tools blocked', 'do4u' ) ) : array( 'is-ok', __( 'Connected', 'do4u' ) );
+		echo '<p class="do4u-statusline"><span class="do4u-pill ' . esc_attr( $pill[0] ) . '"><span class="do4u-dot" aria-hidden="true"></span>' . esc_html( $pill[1] ) . '</span> <span class="do4u-origin">' . esc_html( (string) ( $widget['origin'] ?? '' ) ) . '</span>';
 		if ( current_user_can( 'manage_options' ) ) {
 			printf( ' <a href="%1$s">%2$s</a>', esc_url( admin_url( 'admin.php?page=do4u-settings' ) ), esc_html__( 'Settings', 'do4u' ) );
 		}
@@ -252,7 +270,7 @@ final class Do4u_Pages {
 				)
 			) . '</li></ul></div></div>';
 			self::expiry( $balance );
-			printf( '<p class="do4u-card-foot"><a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s<span class="dashicons dashicons-external" aria-hidden="true"></span></a></p></section>', esc_url( $site . '/credits' ), esc_html__( 'Buy credits at do4u.eu', 'do4u' ) );
+			printf( '<p class="do4u-card-foot"><a href="%1$s" target="_blank" rel="noopener noreferrer"><span class="do4u-link-text">%2$s</span><span class="dashicons dashicons-external" aria-hidden="true"></span></a></p></section>', esc_url( $site . '/credits' ), esc_html__( 'Buy credits at do4u.eu', 'do4u' ) );
 			echo '<section class="do4u-card do4u-card-budget"><h2><span class="dashicons dashicons-dashboard" aria-hidden="true"></span>' . esc_html__( 'Budget of this site', 'do4u' ) . '</h2>';
 			$day_part = ( (int) wp_date( 'G' ) * 60 + (int) wp_date( 'i' ) ) / 1440;
 			$mday     = (int) wp_date( 'j' );
@@ -514,6 +532,11 @@ final class Do4u_Pages {
 			echo '</div>';
 			return;
 		}
+		if ( self::blocked() ) {
+			// The notice above says why; an empty frame that can never load would only add to the confusion.
+			echo '</div>';
+			return;
+		}
 		if ( 'newsletter_create' === $tool ) {
 			$open['preset'] = 'posts_newsletter';
 			self::newsletter_picker( (string) $open['context']['ids'] );
@@ -547,13 +570,14 @@ final class Do4u_Pages {
 				)
 			)
 		);
-		echo '<div class="do4u-picker-search"><label for="do4u-picker-q">' . esc_html__( 'Search', 'do4u' ) . '</label> <input type="search" id="do4u-picker-q" data-do4u-picker-q autocomplete="off"> ';
-		echo '<label for="do4u-picker-type">' . esc_html__( 'Type', 'do4u' ) . '</label> <select id="do4u-picker-type" data-do4u-picker-type><option value="">' . esc_html__( 'All', 'do4u' ) . '</option>';
+		// Each label stays together with its field, so that a narrow screen never leaves a label alone at the end of a line.
+		echo '<div class="do4u-picker-search"><span class="do4u-picker-field is-grow"><label for="do4u-picker-q">' . esc_html__( 'Search', 'do4u' ) . '</label> <input type="search" id="do4u-picker-q" data-do4u-picker-q autocomplete="off"></span> ';
+		echo '<span class="do4u-picker-field"><label for="do4u-picker-type">' . esc_html__( 'Type', 'do4u' ) . '</label> <select id="do4u-picker-type" data-do4u-picker-type><option value="">' . esc_html__( 'All', 'do4u' ) . '</option>';
 		foreach ( Do4u_Plugin::post_types() as $type ) {
 			$object = get_post_type_object( $type );
 			printf( '<option value="%1$s">%2$s</option>', esc_attr( $type ), esc_html( $object ? $object->labels->name : $type ) );
 		}
-		echo '</select></div><div class="do4u-picker-columns">';
+		echo '</select></span></div><div class="do4u-picker-columns">';
 		echo '<fieldset><legend>' . esc_html__( 'Found', 'do4u' ) . '</legend><ul data-do4u-picker-results></ul></fieldset>';
 		echo '<fieldset><legend>' . esc_html__( 'In the newsletter', 'do4u' ) . ' <span class="do4u-count" data-do4u-picker-count>0 / ' . esc_html( (string) Do4u_Places::NEWSLETTER_URLS ) . '</span></legend><div class="do4u-slots" aria-hidden="true" data-do4u-picker-slots></div><ol class="do4u-picked" data-do4u-picker-selected></ol></fieldset></div>';
 		echo '<p class="do4u-row-status" role="status" data-do4u-picker-status></p>';
@@ -568,7 +592,8 @@ final class Do4u_Pages {
 		echo '<div class="wrap do4u-wrap"><h1>' . esc_html__( 'do4u.eu settings', 'do4u' ) . '</h1>';
 		self::notices();
 		$problem = Do4u_Connection::origin_problem();
-		if ( '' !== $problem ) {
+		if ( '' !== $problem && ! self::blocked() ) {
+			// When connected, notices() already shows it.
 			printf( '<div class="notice notice-error inline"><p>%s</p></div>', esc_html( $problem ) );
 		}
 		try {
@@ -589,7 +614,9 @@ final class Do4u_Pages {
 			echo '<p class="description">' . esc_html__( 'Upper limit for all tools on this site together. do4u.eu stops new jobs when it is reached.', 'do4u' ) . '</p></td></tr>';
 		};
 
-		if ( $connected ) {
+		if ( $connected && '' !== $problem ) {
+			$pill = array( 'is-warn', __( 'Connected, tools blocked', 'do4u' ) );
+		} elseif ( $connected ) {
 			$pill = array( 'is-ok', __( 'Connected', 'do4u' ) );
 		} elseif ( Do4u_Secret::has() ) {
 			$pill = array( 'is-warn', __( 'API key saved, no widget', 'do4u' ) );
@@ -597,7 +624,18 @@ final class Do4u_Pages {
 			$pill = array( 'is-off', __( 'Not connected', 'do4u' ) );
 		}
 		echo '<h2 class="do4u-heading">' . esc_html__( 'Connection', 'do4u' ) . ' <span class="do4u-pill ' . esc_attr( $pill[0] ) . '"><span class="do4u-dot" aria-hidden="true"></span>' . esc_html( $pill[1] ) . '</span></h2>';
-		if ( $connected ) {
+		if ( $connected && '' !== $problem ) {
+			printf(
+				'<p>%s</p>',
+				esc_html(
+					sprintf(
+						/* translators: %s: address of the site */
+						__( 'Connected for %s, but the tools cannot open in wp-admin until it runs on https (see the note above).', 'do4u' ),
+						(string) ( $widget['origin'] ?? '' )
+					)
+				)
+			);
+		} elseif ( $connected ) {
 			printf(
 				'<p>%s</p>',
 				esc_html(
@@ -729,7 +767,22 @@ final class Do4u_Pages {
 			);
 			foreach ( $names as $name ) {
 				$args = array( 'preset' => 'site_check' ) + ( $chosen > 0 ? array( 'item' => $chosen ) : array() );
-				printf( '<li><a class="do4u-tool-link" href="%1$s"><span class="dashicons dashicons-yes" aria-hidden="true"></span>%2$s<span class="dashicons dashicons-arrow-right-alt2 do4u-go" aria-hidden="true"></span></a></li>', esc_url( self::tool_url( $name, $args ) ), esc_html( Do4u_Catalog::title( $name ) ) );
+				// State from the cached catalog only (the page asks do4u.eu nothing). Without a cached list the state is not known.
+				$item = Do4u_Catalog::cached_item( $name );
+				if ( null !== $item && ! ( $item['available'] && $item['widget'] ) ) {
+					printf(
+						'<li class="is-off"><span class="do4u-tool-link do4u-off"><span class="dashicons dashicons-lock" aria-hidden="true"></span>%1$s<span class="do4u-badge is-muted">%2$s</span></span></li>',
+						esc_html( Do4u_Catalog::title( $name ) ),
+						esc_html( Do4u_Catalog::price_text( $item ) )
+					);
+					continue;
+				}
+				printf(
+					'<li><a class="do4u-tool-link" href="%1$s"><span class="dashicons %3$s" aria-hidden="true"></span>%2$s<span class="dashicons dashicons-arrow-right-alt2 do4u-go" aria-hidden="true"></span></a></li>',
+					esc_url( self::tool_url( $name, $args ) ),
+					esc_html( Do4u_Catalog::title( $name ) ),
+					esc_attr( null === $item ? 'dashicons-admin-generic' : 'dashicons-yes' )
+				);
 			}
 			echo '</ul></section>';
 		}

@@ -327,7 +327,7 @@ final class Do4u_Shop_Admin {
 		if ( $def['image'] && self::local_site() ) {
 			echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'This shop seems to run on a local or private address. do4u.eu loads images from their public address, so image tasks will fail here unless the images are reachable from the internet.', 'do4u' ) . '</p></div>';
 		}
-		echo '<p class="submit do4u-shop-estimate-submit"><button type="submit" class="button button-primary">' . esc_html__( 'Get free estimate', 'do4u' ) . '</button> <span class="description">' . esc_html__( 'Nothing is charged yet. For the estimate, the data shown under "What is sent" goes to do4u.eu. You start the batch on the next page.', 'do4u' ) . '</span></p>';
+		echo '<p class="submit do4u-shop-estimate-submit"><button type="submit" class="button button-primary">' . esc_html__( 'Get free estimate', 'do4u' ) . '</button> <span class="description">' . esc_html__( 'Nothing is charged yet. For the estimate, the data of the selected products goes to do4u.eu. The next page lists it under "What is sent to do4u.eu", and the batch only starts there.', 'do4u' ) . '</span></p>';
 		echo '</form>';
 	}
 
@@ -644,21 +644,21 @@ final class Do4u_Shop_Admin {
 			return;
 		}
 		$tools = Do4u_Shop_Tools::all();
-		echo '<div class="do4u-shop-table-wrap"><table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'Created', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'What', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Entries', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Status', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Credits', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'By', 'do4u' ) . '</th></tr></thead><tbody>';
+		echo '<div class="do4u-shop-table-wrap"><table class="widefat striped do4u-shop-stack"><thead><tr><th scope="col">' . esc_html__( 'Created', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'What', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Entries', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Status', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Credits', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'By', 'do4u' ) . '</th></tr></thead><tbody>';
 		foreach ( $ids as $id ) {
 			$b = Do4u_Shop_Batches::get( $id );
 			if ( ! $b ) {
 				continue;
 			}
 			$user = get_userdata( (int) $b['user'] );
-			echo '<tr><td><a href="' . esc_url( Do4u_Shop_Actions::url( 'batch', array( 'batch' => $id ) ) ) . '">' . esc_html( self::when( (int) $b['created'] ) ) . '</a></td>';
-			echo '<td>' . esc_html( $tools[ $b['tool'] ]['label'] ?? $b['tool'] ) . '</td>';
-			echo '<td>' . esc_html( number_format_i18n( count( $b['items'] ) ) );
+			echo '<tr><td data-colname="' . esc_attr__( 'Created', 'do4u' ) . '"><a href="' . esc_url( Do4u_Shop_Actions::url( 'batch', array( 'batch' => $id ) ) ) . '">' . esc_html( self::when( (int) $b['created'] ) ) . '</a></td>';
+			echo '<td data-colname="' . esc_attr__( 'What', 'do4u' ) . '">' . esc_html( $tools[ $b['tool'] ]['label'] ?? $b['tool'] ) . '</td>';
+			echo '<td data-colname="' . esc_attr__( 'Entries', 'do4u' ) . '">' . esc_html( number_format_i18n( count( $b['items'] ) ) );
 			self::batch_bar( $b );
 			echo '</td>';
-			echo '<td><span class="do4u-shop-badge do4u-shop-badge-' . esc_attr( self::review_state( $b ) ) . '">' . esc_html( self::state_label( $b ) ) . '</span></td>';
-			echo '<td>' . esc_html( 'estimated' === $b['status'] ? '≈ ' . number_format_i18n( (int) ( $b['estimate']['credits'] ?? 0 ) ) : number_format_i18n( (int) $b['credits'] ) ) . '</td>';
-			echo '<td>' . esc_html( $user ? $user->display_name : '–' ) . '</td></tr>';
+			echo '<td data-colname="' . esc_attr__( 'Status', 'do4u' ) . '"><span class="do4u-shop-badge do4u-shop-badge-' . esc_attr( self::review_state( $b ) ) . '">' . esc_html( self::state_label( $b ) ) . '</span></td>';
+			echo '<td data-colname="' . esc_attr__( 'Credits', 'do4u' ) . '">' . esc_html( 'estimated' === $b['status'] ? '≈ ' . number_format_i18n( (int) ( $b['estimate']['credits'] ?? 0 ) ) : number_format_i18n( (int) $b['credits'] ) ) . '</td>';
+			echo '<td data-colname="' . esc_attr__( 'By', 'do4u' ) . '">' . esc_html( $user ? $user->display_name : '–' ) . '</td></tr>';
 		}
 		echo '</tbody></table></div>';
 		/* translators: %d: number of batches kept */
@@ -720,7 +720,8 @@ final class Do4u_Shop_Admin {
 	private static function render_batch() {
 		$b = Do4u_Shop_Batches::get( self::arg( 'batch' ) );
 		if ( ! $b ) {
-			echo '<p>' . esc_html__( 'This batch does not exist (any more).', 'do4u' ) . '</p>';
+			echo '<div class="do4u-empty"><span class="dashicons dashicons-images-alt2" aria-hidden="true"></span><h2>' . esc_html__( 'This batch does not exist (any more).', 'do4u' ) . '</h2>';
+			echo '<p><a class="button button-primary" href="' . esc_url( Do4u_Shop_Actions::url( 'batches' ) ) . '">' . esc_html__( 'Show all batches', 'do4u' ) . '</a></p></div>';
 			return;
 		}
 		$tools  = Do4u_Shop_Tools::all();
@@ -1008,18 +1009,18 @@ final class Do4u_Shop_Admin {
 			return;
 		}
 		echo '<p class="description">' . esc_html__( 'Undo restores the values from before the change. If a field was changed again since, you are asked first.', 'do4u' ) . '</p>';
-		echo '<div class="do4u-shop-table-wrap"><table class="widefat striped"><thead><tr><th scope="col">' . esc_html__( 'When', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Product', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Fields', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'By', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Undo', 'do4u' ) . '</th></tr></thead><tbody>';
+		echo '<div class="do4u-shop-table-wrap"><table class="widefat striped do4u-shop-stack"><thead><tr><th scope="col">' . esc_html__( 'When', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Product', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Fields', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'By', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Undo', 'do4u' ) . '</th></tr></thead><tbody>';
 		foreach ( $entries as $e ) {
 			$pid  = (int) ( $e['product'] ?? 0 );
 			$user = get_userdata( (int) ( $e['user'] ?? 0 ) );
-			echo '<tr><td>' . esc_html( self::when( (int) $e['time'] ) ) . '</td>';
-			echo '<td><a href="' . esc_url( Do4u_Shop_Actions::url( 'history', array( 'product' => $pid ) ) ) . '">' . esc_html( get_the_title( $pid ) ) . '</a></td>';
-			echo '<td><span class="do4u-shop-chips">';
+			echo '<tr><td data-colname="' . esc_attr__( 'When', 'do4u' ) . '">' . esc_html( self::when( (int) $e['time'] ) ) . '</td>';
+			echo '<td data-colname="' . esc_attr__( 'Product', 'do4u' ) . '"><a href="' . esc_url( Do4u_Shop_Actions::url( 'history', array( 'product' => $pid ) ) ) . '">' . esc_html( get_the_title( $pid ) ) . '</a></td>';
+			echo '<td data-colname="' . esc_attr__( 'Fields', 'do4u' ) . '"><span class="do4u-shop-chips">';
 			foreach ( array_intersect_key( $labels, array_flip( (array) $e['fields'] ) ) as $label ) {
 				echo '<span class="do4u-shop-chip">' . esc_html( $label ) . '</span>';
 			}
 			echo '</span></td>';
-			echo '<td>' . esc_html( $user ? $user->display_name : '–' ) . '</td><td>';
+			echo '<td data-colname="' . esc_attr__( 'By', 'do4u' ) . '">' . esc_html( $user ? $user->display_name : '–' ) . '</td><td data-colname="' . esc_attr__( 'Undo', 'do4u' ) . '">';
 			if ( ! empty( $e['undone'] ) ) {
 				/* translators: %s: date */
 				echo '<span class="do4u-shop-badge">' . esc_html( sprintf( __( 'undone %s', 'do4u' ), self::when( (int) $e['undone'] ) ) ) . '</span>';
@@ -1053,14 +1054,17 @@ final class Do4u_Shop_Admin {
 		echo '<h2>' . esc_html__( 'Connection', 'do4u' ) . '</h2>';
 		if ( Do4u_Secret::has() ) {
 			$balance = self::balance();
-			echo '<p><span class="do4u-shop-badge do4u-shop-badge-imported">' . esc_html__( 'Connected', 'do4u' ) . '</span> ';
+			echo '<p class="do4u-statusline"><span class="do4u-pill is-ok"><span class="do4u-dot" aria-hidden="true"></span>' . esc_html__( 'Connected', 'do4u' ) . '</span> <span>';
 			if ( null === $balance ) {
 				echo esc_html__( 'do4u.eu does not answer at the moment, or the key is no longer valid.', 'do4u' );
 			} else {
 				/* translators: %s: number of credits */
 				echo esc_html( sprintf( __( 'Balance: %s credits.', 'do4u' ), number_format_i18n( (int) $balance ) ) );
 			}
-			echo ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/credits' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Credits and account at do4u.eu', 'do4u' ) . '</a></p>';
+			echo ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/credits' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Credits and account at do4u.eu', 'do4u' ) . '</a></span></p>';
+			if ( '' !== Do4u_Connection::origin_problem() ) {
+				echo '<div class="notice notice-info inline"><p>' . esc_html__( 'Without https only the shop tools work here. The writing tools cannot open in wp-admin; see do4u.eu > Settings.', 'do4u' ) . '</p></div>';
+			}
 		} else {
 			echo '<p>' . esc_html__( 'The shop tools use the connection of do4u.eu. No API key is saved yet.', 'do4u' ) . '</p>';
 		}
@@ -1116,16 +1120,16 @@ final class Do4u_Shop_Admin {
 			}
 			echo '</select></td></tr>';
 		}
-		echo '<tr><th scope="row">' . esc_html__( 'Bullet points', 'do4u' ) . '</th><td><label><input type="checkbox" name="do4u_shop[bullets]" value="1"' . checked( (int) $s['bullets'], 1, false ) . '> ' . esc_html__( 'Add the bullet points of do4u.eu as a list below the description', 'do4u' ) . '</label></td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Bullet points', 'do4u' ) . '</th><td><label class="do4u-shop-check"><input type="checkbox" name="do4u_shop[bullets]" value="1"' . checked( (int) $s['bullets'], 1, false ) . '> ' . esc_html__( 'Add the bullet points of do4u.eu as a list below the description', 'do4u' ) . '</label></td></tr>';
 		echo '<tr><th scope="row"><label for="do4u-shop-s-size">' . esc_html__( 'Entries per batch', 'do4u' ) . '</label></th><td><input type="number" id="do4u-shop-s-size" name="do4u_shop[batch_size]" min="1" max="200" value="' . esc_attr( (string) $s['batch_size'] ) . '" class="small-text"><p class="description">' . esc_html__( 'Your do4u.eu package sets the upper limit (Free: 20).', 'do4u' ) . '</p></td></tr>';
-		echo '<tr><th scope="row">' . esc_html__( 'Results at do4u.eu', 'do4u' ) . '</th><td><label><input type="checkbox" name="do4u_shop[delete_remote]" value="1"' . checked( (int) $s['delete_remote'], 1, false ) . '> ' . esc_html__( 'Delete a batch at do4u.eu as soon as its results are imported here', 'do4u' ) . '</label></td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Results at do4u.eu', 'do4u' ) . '</th><td><label class="do4u-shop-check"><input type="checkbox" name="do4u_shop[delete_remote]" value="1"' . checked( (int) $s['delete_remote'], 1, false ) . '> ' . esc_html__( 'Delete a batch at do4u.eu as soon as its results are imported here', 'do4u' ) . '</label></td></tr>';
 		echo '<tr><th scope="row">' . esc_html__( 'SEO fields', 'do4u' ) . '</th><td>';
 		if ( Do4u_Shop_Seo::has_plugin() ) {
 			/* translators: %s: name of the SEO plugin */
 			echo '<p>' . esc_html( sprintf( __( 'SEO title and meta description are saved in %s.', 'do4u' ), $seo['name'] ) ) . '</p><input type="hidden" name="do4u_shop[output_meta]" value="' . esc_attr( (string) $s['output_meta'] ) . '">';
 		} else {
 			echo '<p>' . esc_html__( 'No supported SEO plugin is active (Yoast SEO, Rank Math, SEOPress, The SEO Framework). SEO title and meta description are saved in own fields of the product.', 'do4u' ) . '</p>';
-			echo '<label><input type="checkbox" name="do4u_shop[output_meta]" value="1"' . checked( (int) $s['output_meta'], 1, false ) . '> ' . esc_html__( 'Use these fields on product pages (document title and meta description tag)', 'do4u' ) . '</label>';
+			echo '<label class="do4u-shop-check"><input type="checkbox" name="do4u_shop[output_meta]" value="1"' . checked( (int) $s['output_meta'], 1, false ) . '> ' . esc_html__( 'Use these fields on product pages (document title and meta description tag)', 'do4u' ) . '</label>';
 		}
 		echo '</td></tr></table>';
 		submit_button( __( 'Save settings', 'do4u' ) );

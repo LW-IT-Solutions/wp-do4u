@@ -16,7 +16,7 @@
 	 * Confirmation before buttons that use credits, delete or overwrite: a native modal dialog of the page (focus kept
 	 * inside, Escape cancels, Enter on the focused button confirms). After "Continue" the button is pressed again.
 	 */
-	function confirmDialog( message, onConfirm ) {
+	function confirmDialog( message, onConfirm, trigger ) {
 		var dialog = document.createElement( 'dialog' );
 		dialog.className = 'do4u-shop-dialog';
 		dialog.setAttribute( 'aria-labelledby', 'do4u-shop-dialog-text' );
@@ -40,6 +40,9 @@
 			dialog.remove();
 			if ( 'ok' === dialog.returnValue ) {
 				onConfirm();
+			} else if ( trigger && trigger.focus ) {
+				// Cancelled: back to the button that opened the dialog, also when it was pressed without getting the focus.
+				trigger.focus();
 			}
 		} );
 		cancel.addEventListener( 'click', function () {
@@ -62,7 +65,7 @@
 			b.setAttribute( 'data-do4u-shop-confirmed', '1' );
 			b.click();
 			b.removeAttribute( 'data-do4u-shop-confirmed' );
-		} );
+		}, b );
 	} );
 
 	// Product choice: select all, count against the batch size.

@@ -794,6 +794,30 @@
 		}
 	}
 
+	/*
+	 * On narrow screens the category chips are one row that scrolls sideways. Bring the current chip into that row
+	 * (without moving the page) and mark which side has more chips, so that the row shows it can be swiped.
+	 */
+	function setupCategoryRow() {
+		var row = document.querySelector( '.do4u-cats ul' );
+		if ( ! row ) {
+			return;
+		}
+		var current = row.querySelector( '[aria-current="true"]' );
+		if ( current && row.scrollWidth > row.clientWidth ) {
+			var item = current.parentNode;
+			row.scrollLeft = Math.max( 0, item.getBoundingClientRect().left - row.getBoundingClientRect().left - ( row.clientWidth - item.offsetWidth ) / 2 );
+		}
+		var edges = function () {
+			var more = row.scrollWidth - row.clientWidth;
+			row.parentNode.classList.toggle( 'has-more-left', more > 1 && row.scrollLeft > 1 );
+			row.parentNode.classList.toggle( 'has-more-right', more > 1 && row.scrollLeft < more - 1 );
+		};
+		row.addEventListener( 'scroll', edges, { passive: true } );
+		window.addEventListener( 'resize', edges );
+		edges();
+	}
+
 	/* Overview: balance counts up, the ring parts have tooltips, bars grow in once. */
 	function setupOverview() {
 		var calm = window.matchMedia && window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
@@ -1114,6 +1138,7 @@
 	function init() {
 		setupClassicEditor();
 		setupCatalogFilter();
+		setupCategoryRow();
 		setupOverview();
 		setupBalance();
 		document.querySelectorAll( '[data-do4u-panel]' ).forEach( function ( panel ) {

@@ -21,7 +21,7 @@ return array(
 	'release_notes' => array( 'text', __( 'Release notes', 'do4u' ) ),
 	'moderate_comment' => array( 'service', __( 'Review comments for spam', 'do4u' ) ),
 	'image_text' => array( 'image', __( 'Find baked-in image text', 'do4u' ) ),
-	'summarize' => array( 'text', __( 'Summarise', 'do4u' ) ),
+	'summarize' => array( 'text', _x( 'Summarize', 'tool title', 'do4u' ) ),
 	'support_reply' => array( 'service', __( 'Support reply', 'do4u' ) ),
 	'alt_text' => array( 'image', __( 'Alt texts', 'do4u' ) ),
 	'rewrite' => array( 'text', __( 'Rewrite', 'do4u' ) ),

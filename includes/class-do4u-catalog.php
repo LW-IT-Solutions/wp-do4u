@@ -174,13 +174,24 @@ final class Do4u_Catalog {
 	 */
 	public static function price_of( string $name ): string {
 		// Only what is already cached: opening a dialog must not contact do4u.eu. Without a cached list no price is shown.
+		$item = self::cached_item( $name );
+		return null === $item ? '' : self::price_text( $item );
+	}
+
+	/**
+	 * Catalog entry from the cached list only, without asking do4u.eu.
+	 *
+	 * @param string $name Public name.
+	 * @return array|null Entry, or null when the list is not cached or does not name the tool.
+	 */
+	public static function cached_item( string $name ): ?array {
 		$tools = get_transient( self::CACHE );
 		foreach ( is_array( $tools ) ? $tools : array() as $item ) {
 			if ( is_array( $item ) && ( $item['name'] ?? '' ) === $name ) {
-				return self::price_text( $item );
+				return $item;
 			}
 		}
-		return '';
+		return null;
 	}
 
 	/**

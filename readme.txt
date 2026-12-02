@@ -4,7 +4,7 @@ Tags: ai writing, content, seo, woocommerce, alt text
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.3.1
+Stable tag: 1.3.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -199,6 +199,17 @@ In WordPress, the plugin stores:
 Deleting the plugin revokes the widget at do4u.eu as far as it can be reached and removes all of this, on every site of a network. Drafts, product texts, names and alt texts you took over remain, as do values written into an SEO plugin.
 
 == Changelog ==
+
+= 1.3.2 =
+* Confirmation dialogs fit narrow screens (box-sizing), instead of being cut off at the right edge.
+* Without https the note that the tools cannot open is shown on every do4u.eu page, the status says "Connected, tools blocked", and the newsletter page no longer shows an empty frame.
+* Website checks show a lock and the reason for checks that are not in the plan or only work at do4u.eu (from the cached tool list).
+* All tools: on narrow screens the current category chip is scrolled into view and a fade shows that the chip row scrolls.
+* Newsletter: labels stay next to their fields, and the list of posts shows that it scrolls.
+* Shop: Batches and History become cards on narrow screens, the coverage bars have the same length, select arrows have room, checkbox labels wrap with a hanging indent, and the connection uses the same status pill as the other pages.
+* Shop: the estimate note no longer points to a section of the next page as if it were here; a batch that no longer exists links back to the list.
+* Smaller: "Buy credits" underlines only the words, "Summarize" is spelled one way.
+* Shop: a cancelled confirmation dialog returns the focus to the button that opened it.
 
 = 1.3.1 =
 * Shop > Create texts: the note next to "Get free estimate" has some space to the button and wraps below it on small screens.
