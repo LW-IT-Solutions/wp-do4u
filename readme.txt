@@ -2,9 +2,9 @@
 Contributors: lwitsolutions
 Tags: ai writing, content, seo, woocommerce, alt text
 Requires at least: 6.4
-Tested up to: 7.2
+Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.3.2
+Stable tag: 1.3.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,6 +16,8 @@ do4u.eu connects your site to your do4u.eu account (https://do4u.eu). One plugin
 
 * **Writing and checking tools** for posts, pages, media, comments and the website. Every tool opens inside wp-admin, already filled in with the right content. You check the form and start the job yourself, because a job uses credits. Results stay suggestions until you take them over.
 * **Shop tools** for WooCommerce, if it is active: product descriptions, short descriptions, SEO titles, meta descriptions and image alt texts for many products in one batch, with a free estimate, a review of every field and undo.
+
+The tool forms are part of the do4u.eu service and open in a frame from do4u.eu inside wp-admin; the plugin itself prepares the content, checks every result on your server and saves it.
 
 Your content comes directly from the WordPress database, not through your public website. So the writing tools also work on sites that do4u.eu cannot read from outside: on staging, behind a login or on a server do4u.eu may not call. The few tools that know nothing but an address say so.
 
@@ -37,18 +39,18 @@ Where you find the tools:
 
 How results are taken over:
 
-* No job starts and no result is taken over without your click. The writing tools never publish anything; shop texts you apply appear on a published product right away (see the FAQ).
+* No job starts and no result is taken over without your click. The writing tools do not publish anything; shop texts you apply appear on a published product right away (see the FAQ).
 * Text goes into a field that you then save yourself, or into a new draft. The original post stays as it is. Alt texts, and SEO title and meta description when their fields are not on the screen, are saved directly when you click to take them over.
-* Existing content is never replaced silently: the plugin shows what is in the field and asks first.
+* Before a field that already has content is replaced, the plugin shows the current value and asks you to confirm.
 * With Yoast SEO or Rank Math active, the SEO tool fills their SEO title and meta description: in the editor you save them with the post, otherwise they are saved when you take them over.
 * Results count as untrusted. On the server, every takeover checks a nonce and your rights for that item, and cleans the text (sanitize_text_field, wp_kses_post).
 
 The shop tools in detail:
 
-* **Product texts**: description, short description, and on request a new product name and a meta description. Written only from the data of the product: name, categories, attributes, weight, dimensions, tags and the existing texts. Every number that is not in this data is marked.
+* **Product texts**: description, short description, and on request a new product name and a meta description. do4u.eu receives only the data of the product: name, categories, attributes, weight, dimensions, tags and the existing texts. Numbers in a suggestion that do not appear in this data are marked with a warning.
 * **SEO title and meta description**: three variants per product within the usual length limits, using the focus keyword of your SEO plugin if one is set.
 * **Image alt texts**: for the main image and, on request, the gallery images of each product, by default only for images without alt text.
-* **Texts from the product photo**: for products with little text, do4u.eu looks at the main image and writes description, short description, name and image alt text. Sizes, materials, certificates and similar facts appear only if they are in your product data.
+* **Texts from the product photo**: for products with little text, do4u.eu looks at the main image and writes description, short description, name and image alt text. do4u.eu is set up to take sizes, materials, certificates and similar facts only from your product data; check every suggestion before you apply it.
 
 The way of a batch:
 
@@ -80,7 +82,15 @@ Connecting creates a widget for your site in your do4u.eu account: all tools, se
 
 Only administrators can see the settings. Anyone who can edit posts can use the writing tools; the filter do4u_wp_capability changes that. Users with the capability manage_woocommerce (shop managers) can use the shop tools; the filter do4u_shop_capability changes that. Rights for each item are checked in addition.
 
-If you used the separate plugin "do4u.eu for WooCommerce" before: its tools are now part of this plugin. Deactivate and delete it; this plugin takes over its API key and its defaults once.
+If you tested an early version of the shop tools as a separate plugin: its tools are now part of this plugin. Deactivate and delete the separate plugin; this plugin takes over its API key and its defaults once.
+
+= How to use =
+
+1. Go to **do4u.eu > Settings**, paste your key into the field **API key** and click **Connect**. The badge next to **Connection** then shows "Connected". Under **Budget of this site** you can change **Credits per day** and **Credits per month** and click **Save budget**.
+2. **do4u.eu > Overview** shows your balance and the budget of the site. **do4u.eu > All tools** lists every tool with the place in WordPress where it is found.
+3. Edit a post or page. In the block editor open the **do4u.eu** sidebar (in the classic editor: the **do4u.eu** box) and choose a tool, for example Summarize. The tool opens filled with the content of the post. Check the form and start the job; when the result is there, take it over into the field or save it as a new draft.
+4. In the media library, use the alt text action of an image; in the comment list, use the row actions to check a comment or get a reply suggestion. **Tools > Website checks (do4u.eu)** checks your home page or a page you choose.
+5. With WooCommerce: go to **do4u.eu > Shop**, tab **Create texts**. Choose what to write and select products, click **Get free estimate**, then start the batch on the next page. When it is done, compare every suggestion with the current value and click **Apply ticked suggestions**. The tab **History** lists every change with **Undo**.
 
 == Frequently Asked Questions ==
 
@@ -135,12 +145,12 @@ Product texts, SEO texts and texts from photos in 25 languages: English, German,
 = What are the limits? =
 
 * Writing tools need JavaScript. The product box works in the classic product editor only.
-* Tools that get your content from WordPress see what is stored there, not the theme, shortcodes or dynamic blocks. Shortcodes are removed, never run, and the_content is not applied, because that would run the code of other plugins.
+* Tools that get your content from WordPress see what is stored there, not the theme, shortcodes or dynamic blocks. Shortcodes are removed, not run, and the_content is not applied, because that would run the code of other plugins.
 * Alt text jobs in the media library run on your server, not in the iframe, because the form there cannot be given a file. They use the API key directly, so the budget of the site does not limit them. Images must be JPEG, PNG, WebP or GIF of at most 5 MB, stored on this server; a smaller size of the image is sent if the original is too large.
 * Shop batches use the API key directly too, so the budget of the site does not limit them; the estimate shows the price before you start.
 * A newsletter takes up to 8 articles.
 * Rewrite, Proofread and Language level work on plain text: their results have no headings or links. Translate keeps the HTML.
-* An HTML result can contain links. The plugin removes scripts, unsafe addresses and links that were neither in your text nor point to your own site; check every draft before you publish it. Shop results never contain HTML from do4u.eu: the plugin builds paragraphs and lists itself; a web or mail address in a result stays plain text and is marked.
+* An HTML result can contain links. The plugin removes scripts, unsafe addresses and links that were neither in your text nor point to your own site; check every draft before you publish it. Shop results do not take over HTML from do4u.eu: the plugin builds paragraphs and lists itself; a web or mail address in a result stays plain text and is marked.
 * Changing the budget replaces the widget, because do4u.eu cannot edit one. Tools that are open must be opened again.
 * If the address of your site changes, connect again: the browser would otherwise refuse the writing tools.
 * Shop tools: variations get no own texts, the parent product does; category descriptions are not written; images must be reachable from the internet; WooCommerce 9.0 or newer.
@@ -159,7 +169,7 @@ Product texts, SEO texts and texts from photos in 25 languages: English, German,
 
 == External services ==
 
-This plugin uses the do4u.eu service (https://do4u.eu), operated by LW IT Solutions Company Lukas Wójcik, Łódź, Poland. Processing takes place in the EU.
+This plugin uses the do4u.eu service (https://do4u.eu), operated by LW IT Solutions Company Lukas Wójcik, Łódź, Poland. Data is processed as described in the do4u.eu privacy policy (linked below).
 
 do4u.eu terms of service: https://do4u.eu/en/legal/terms · privacy policy: https://do4u.eu/en/legal/privacy · data processing agreement: https://do4u.eu/en/legal/dpa · legal notice: https://do4u.eu/en/legal/imprint · trust center: https://do4u.eu/en/trust · prices: https://do4u.eu/en/pricing
 
@@ -168,7 +178,7 @@ The plugin reads your content from the WordPress database. It sends no requests 
 From your WordPress server to https://do4u.eu/api/v1/, always with your API key in the Authorization header and an own user agent, which does not contain the address of your site (alt text jobs also send an Idempotency-Key header, a hash that lets do4u.eu recognise a repeated click):
 
 * When an administrator connects or changes the budget: GET /balance and GET /widgets to check the account; POST /widgets with a name that contains the host name of your site, its address (origin), the budget, the setting that all tools are allowed and the setting "do not store"; DELETE /widgets/{id} for a replaced widget.
-* When anyone opens a tool, and again when an open tool renews its session after 60 minutes: POST /widgets/session with the widget id, the name of the tool and, as "subject", a pseudonym derived from your WordPress user id with the salts of your site (never the id itself), so that one user cannot see the results of another.
+* When anyone opens a tool, and again when an open tool renews its session after 60 minutes: POST /widgets/session with the widget id, the name of the tool and, as "subject", a pseudonym derived from your WordPress user id with the salts of your site (not the id itself), so that one user cannot see the results of another.
 * When you click start in the alt text dialog: POST /jobs with the image file from your media library, its file name and title, and your language; then GET /jobs/{id} until the result is there. This job is set to "do not store".
 * On the overview page: GET /balance and GET /widgets/{id}. In the dashboard box (only shown while the site is connected): GET /balance, at most every five minutes. On the tools page: GET /tools and GET /widgets, cached for six hours; the alt text dialog shows a price only from that cache. On the pages of the shop tools: GET /balance, at most every five minutes.
 * Shop tools, when you ask for an estimate: POST /batches with "estimate_only": true. When you start a batch: the same request with "estimate_only": false. Both contain the chosen tool, the options (tone, length, channel, language, whether a meta description is wanted, how categories are listed) and one row per product or image:
@@ -199,6 +209,11 @@ In WordPress, the plugin stores:
 Deleting the plugin revokes the widget at do4u.eu as far as it can be reached and removes all of this, on every site of a network. Drafts, product texts, names and alt texts you took over remain, as do values written into an SEO plugin.
 
 == Changelog ==
+
+= 1.3.3 =
+* Readme: a "How to use" section, a note on how the tool forms open, neutral wording and Tested up to 7.1.
+* Widget loader: the message listener of a closed or replaced tool frame is removed.
+* Author is now LW IT Solutions.
 
 = 1.3.2 =
 * Confirmation dialogs fit narrow screens (box-sizing), instead of being cut off at the right edge.
@@ -232,7 +247,7 @@ Deleting the plugin revokes the widget at do4u.eu as far as it can be reached an
 * Shop: state badges and progress bars in the list of batches, changed fields as chips in the history, empty states with a next step.
 
 = 1.1.0 =
-* New: shop tools for WooCommerce under do4u.eu > Shop: batches of product texts, SEO title and meta description, image alt texts and texts from the product photo; free estimate; review with warnings and per-field selection; history with undo; bulk action in the product list; suggestions and history in the product box; support for Yoast SEO, Rank Math, SEOPress and The SEO Framework. They replace the separate plugin "do4u.eu for WooCommerce" and use the same connection.
+* New: shop tools for WooCommerce under do4u.eu > Shop: batches of product texts, SEO title and meta description, image alt texts and texts from the product photo; free estimate; review with warnings and per-field selection; history with undo; bulk action in the product list; suggestions and history in the product box; support for Yoast SEO, Rank Math, SEOPress and The SEO Framework. They replace an early separate test version of the shop tools and use the same connection.
 * New: link to the settings in the plugin list.
 * The widget loader comes with the plugin; do4u.eu is only contacted for an opened tool. The dashboard box appears only while the site is connected and asks for the balance at most every five minutes.
 * Without https, connecting keeps a valid API key for the shop tools and says that the writing tools need https.
@@ -255,5 +270,8 @@ Deleting the plugin revokes the widget at do4u.eu as far as it can be reached an
 
 == Upgrade Notice ==
 
+= 1.3.3 =
+Readme with a "How to use" section and a small fix in the widget loader. No change to what is sent.
+
 = 1.1.0 =
-Adds the shop tools for WooCommerce. If "do4u.eu for WooCommerce" is installed, deactivate and delete it after the update.
+Adds the shop tools for WooCommerce.

@@ -62,7 +62,12 @@
 			frame: frame
 		};
 
-		window.addEventListener( 'message', function ( event ) {
+		window.addEventListener( 'message', function onMessage( event ) {
+			// A frame that was removed from the page (tool closed or replaced) needs no listener any more.
+			if ( ! frame.isConnected ) {
+				window.removeEventListener( 'message', onMessage );
+				return;
+			}
 			if ( event.origin !== base || event.source !== frame.contentWindow || ! event.data || event.data.source !== 'do4u-widget' ) {
 				return;
 			}
