@@ -64,8 +64,26 @@ final class Do4u_Editor {
 			array(
 				'actions' => self::actions( $post_id ),
 				'intro'   => __( 'Each tool opens filled in with this post, including unsaved changes. Nothing starts without your click.', 'do4u' ),
+				'blocked' => self::blocked_text(),
+				'filter'  => __( 'Filter tools', 'do4u' ),
+				'none'    => __( 'No tool matches.', 'do4u' ),
 			)
 		);
+	}
+
+	/**
+	 * Why the tools cannot open here (wp-admin without https), or an empty string. The editor then says so instead of
+	 * offering buttons that can only fail.
+	 *
+	 * @return string
+	 */
+	private static function blocked_text(): string {
+		if ( '' === Do4u_Connection::origin_problem() ) {
+			return '';
+		}
+		return current_user_can( 'manage_options' )
+			? Do4u_Connection::origin_problem()
+			: __( 'The tools cannot open on this site because wp-admin runs without https. An administrator needs to switch it to https.', 'do4u' );
 	}
 
 	/**
@@ -89,11 +107,20 @@ final class Do4u_Editor {
 		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
 			return;
 		}
-		echo '<p class="description">' . esc_html__( 'Each tool opens filled in with this post, including unsaved changes. Nothing starts without your click.', 'do4u' ) . '</p><div class="do4u-actions">';
-		foreach ( self::actions( (int) $post->ID ) as $action ) {
+		$blocked = self::blocked_text();
+		if ( '' !== $blocked ) {
+			echo '<p class="do4u-notice">' . esc_html( $blocked ) . '</p>';
+			return;
+		}
+		$actions = self::actions( (int) $post->ID );
+		echo '<p class="description">' . esc_html__( 'Each tool opens filled in with this post, including unsaved changes. Nothing starts without your click.', 'do4u' ) . '</p>';
+		// A filter field once the list gets long; the script shows it, without JavaScript the buttons stay as they are.
+		echo '<p class="do4u-action-filter" hidden><label for="do4u-action-filter-' . esc_attr( (string) $post->ID ) . '" class="screen-reader-text">' . esc_html__( 'Filter tools', 'do4u' ) . '</label><input type="search" id="do4u-action-filter-' . esc_attr( (string) $post->ID ) . '" class="widefat" data-do4u-action-filter placeholder="' . esc_attr__( 'Filter tools', 'do4u' ) . '"></p>';
+		echo '<div class="do4u-actions" data-do4u-actions>';
+		foreach ( $actions as $action ) {
 			printf( '<button type="button" class="button" data-do4u-open="%1$s">%2$s</button>', esc_attr( (string) wp_json_encode( $action ) ), esc_html( $action['title'] ) );
 		}
-		echo '</div>';
+		echo '</div><p class="do4u-meta" data-do4u-actions-none role="status"></p>';
 	}
 
 	/**
@@ -139,6 +166,11 @@ final class Do4u_Editor {
 	 * @param int $post_id Product.
 	 */
 	private static function render_product_tool( int $post_id ): void {
+		$blocked = self::blocked_text();
+		if ( '' !== $blocked ) {
+			echo '<p class="do4u-notice">' . esc_html( $blocked ) . '</p>';
+			return;
+		}
 		$presets = Do4u_Places::presets();
 		$action  = array(
 			'tool'    => $presets['product_text']['tool'],

@@ -68,6 +68,7 @@ final class Do4u_Shop_Admin {
 					/* translators: %d: number of failed attempts in a row */
 					'pollFail' => __( 'The progress could not be checked (attempt %d). The page tries again in 30 seconds.', 'do4u' ),
 					'pollStop' => __( 'The progress could not be checked several times. Check your connection and try again.', 'do4u' ),
+					'expired'  => __( 'The security token of this page has expired. Reload the page to see the progress.', 'do4u' ),
 					'retry'    => __( 'Try again', 'do4u' ),
 					'noProd'   => __( 'Please select at least one product.', 'do4u' ),
 					'noField'  => __( 'Please choose at least one field to fill.', 'do4u' ),
@@ -100,7 +101,7 @@ final class Do4u_Shop_Admin {
 			array(
 				'id'      => 'do4u-shop-costs',
 				'title'   => __( 'Costs', 'do4u' ),
-				'content' => '<p>' . esc_html__( 'A batch uses credits of your do4u.eu account. The estimate is free. Entries that fail or are cancelled before they run cost nothing. Prices:', 'do4u' ) . ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/en/pricing' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'do4u.eu pricing', 'do4u' ) . '</a></p>',
+				'content' => '<p>' . esc_html__( 'A batch uses credits of your do4u.eu account. The estimate is free. Entries that fail or are cancelled before they run cost nothing. Prices:', 'do4u' ) . ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/en/pricing' ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'do4u.eu pricing', 'do4u' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'do4u' ) . '</span></a></p>',
 			)
 		);
 		$screen->add_help_tab(
@@ -273,7 +274,8 @@ final class Do4u_Shop_Admin {
 			) as $k => $label ) {
 				echo '<option value="' . esc_attr( $k ) . '"' . selected( $k, $empty, false ) . '>' . esc_html( $label ) . '</option>';
 			}
-			echo '</select></label> <label><span class="screen-reader-text">' . esc_html__( 'Search products', 'do4u' ) . '</span><input type="search" name="s" value="' . esc_attr( $search ) . '" placeholder="' . esc_attr__( 'Search products', 'do4u' ) . '"></label>';
+			// A visible label like the other filters: a placeholder disappears while typing.
+			echo '</select></label> <label>' . esc_html__( 'Search products', 'do4u' ) . ' <input type="search" name="s" value="' . esc_attr( $search ) . '"></label>';
 			echo '</div>';
 		}
 		echo '<p><button type="submit" class="button">' . esc_html__( 'Show products', 'do4u' ) . '</button></p>';
@@ -295,7 +297,7 @@ final class Do4u_Shop_Admin {
 			return;
 		}
 		/* translators: 1: number of products found, 2: entries per batch */
-		echo '<p>' . esc_html( sprintf( __( '%1$d products found. Select up to %2$d entries per batch (see Settings).', 'do4u' ), (int) $query->found_posts, $max ) ) . ' <span class="do4u-shop-count" data-max="' . esc_attr( (string) $max ) . '" aria-live="polite"></span></p>';
+		echo '<p>' . esc_html( sprintf( _n( '%1$d product found. Select up to %2$d entries per batch (see Settings).', '%1$d products found. Select up to %2$d entries per batch (see Settings).', (int) $query->found_posts, 'do4u' ), (int) $query->found_posts, $max ) ) . ' <span class="do4u-shop-count" data-max="' . esc_attr( (string) $max ) . '" aria-live="polite"></span></p>';
 		self::render_coverage( $query->posts );
 		echo '<div class="do4u-shop-table-wrap"><table class="widefat striped do4u-shop-products"><thead><tr>';
 		echo '<td class="check-column"><input type="checkbox" class="do4u-shop-check-all" aria-label="' . esc_attr__( 'Select all products on this page', 'do4u' ) . '"></td>';
@@ -532,12 +534,28 @@ final class Do4u_Shop_Admin {
 	public static function where_empty( $where, $query ) {
 		global $wpdb;
 		$field = $query->get( 'do4u_shop_empty' );
+		// Same idea of "empty" as the text overview: only spaces, line breaks or empty paragraphs count as empty too.
 		if ( 'description' === $field ) {
-			$where .= " AND {$wpdb->posts}.post_content = ''";
+			$where .= ' AND ' . self::blank_sql( "{$wpdb->posts}.post_content" );
 		} elseif ( 'short_description' === $field ) {
-			$where .= " AND {$wpdb->posts}.post_excerpt = ''";
+			$where .= ' AND ' . self::blank_sql( "{$wpdb->posts}.post_excerpt" );
 		}
 		return $where;
+	}
+
+	/**
+	 * SQL condition: a text column holds nothing but spaces, line breaks, tabs, non-breaking spaces or empty paragraphs.
+	 * Works in MySQL, MariaDB and SQLite. The column name is fixed by the caller, never user input.
+	 *
+	 * @param string $column Column.
+	 * @return string
+	 */
+	private static function blank_sql( $column ) {
+		$sql = $column;
+		foreach ( array( "\r", "\n", "\t", '&nbsp;', '<p></p>', '<br>', '<br />' ) as $piece ) {
+			$sql = "REPLACE({$sql}, '{$piece}', '')";
+		}
+		return "TRIM({$sql}) = ''";
 	}
 
 	/**
@@ -570,7 +588,10 @@ final class Do4u_Shop_Admin {
 	 * @return string
 	 */
 	private static function words( $html ) {
-		$n = str_word_count( wp_strip_all_tags( (string) $html ) );
+		// str_word_count() only knows ASCII letters: "Größe" or "żółty" would count as several words, or none.
+		$text  = html_entity_decode( wp_strip_all_tags( (string) $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$parts = preg_split( '/[\s\x{00A0}]+/u', trim( $text ), -1, PREG_SPLIT_NO_EMPTY );
+		$n     = is_array( $parts ) ? count( $parts ) : 0;
 		if ( 0 === $n ) {
 			return __( 'empty', 'do4u' );
 		}
@@ -780,7 +801,7 @@ final class Do4u_Shop_Admin {
 				self::render_review( $b );
 				break;
 			case 'unknown':
-				echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The connection broke while the batch was being started, so it is not known whether do4u.eu started it. Look at your batches in your do4u.eu account before you start the same products again.', 'do4u' ) . ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/batch' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open do4u.eu batches', 'do4u' ) . '</a></p></div>';
+				echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'The connection broke while the batch was being started, so it is not known whether do4u.eu started it. Look at your batches in your do4u.eu account before you start the same products again.', 'do4u' ) . ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/batch' ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Open do4u.eu batches', 'do4u' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'do4u' ) . '</span></a></p></div>';
 				break;
 		}
 		echo '<div class="do4u-shop-batch-actions">';
@@ -816,7 +837,7 @@ final class Do4u_Shop_Admin {
 			/* translators: %s: number of credits */
 			echo '<p>' . esc_html( sprintf( __( 'Your balance: %s credits.', 'do4u' ), number_format_i18n( (int) $balance ) ) ) . '</p>';
 			if ( (int) $balance < (int) $e['credits'] ) {
-				echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Your balance is lower than the estimate. do4u.eu reserves the estimate when the batch starts and would refuse it.', 'do4u' ) . ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/credits' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Buy credits', 'do4u' ) . '</a></p></div>';
+				echo '<div class="notice notice-warning inline"><p>' . esc_html__( 'Your balance is lower than the estimate. do4u.eu reserves the estimate when the batch starts and would refuse it.', 'do4u' ) . ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/credits' ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Buy credits', 'do4u' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'do4u' ) . '</span></a></p></div>';
 			}
 		}
 		echo '<p class="description">' . esc_html__( 'The estimate is reserved when the batch starts; you pay what the results really use, entries that fail cost nothing. Batches run with low priority at do4u.eu, at busy times this can take a while.', 'do4u' ) . '</p>';
@@ -1146,7 +1167,7 @@ final class Do4u_Shop_Admin {
 				/* translators: %s: number of credits */
 				echo esc_html( sprintf( __( 'Balance: %s credits.', 'do4u' ), number_format_i18n( (int) $balance ) ) );
 			}
-			echo ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/credits' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Credits and account at do4u.eu', 'do4u' ) . '</a></span></p>';
+			echo ' <a href="' . esc_url( Do4u_Shop_Api::site_url( '/credits' ) ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Credits and account at do4u.eu', 'do4u' ) . '<span class="screen-reader-text"> ' . esc_html__( '(opens in a new tab)', 'do4u' ) . '</span></a></span></p>';
 			if ( '' !== Do4u_Connection::origin_problem() ) {
 				echo '<div class="notice notice-info inline"><p>' . esc_html__( 'Without https only the shop tools work here. The writing tools cannot open in wp-admin; see do4u.eu > Settings.', 'do4u' ) . '</p></div>';
 			}
@@ -1206,7 +1227,7 @@ final class Do4u_Shop_Admin {
 			echo '</select></td></tr>';
 		}
 		echo '<tr><th scope="row">' . esc_html__( 'Bullet points', 'do4u' ) . '</th><td><label class="do4u-shop-check"><input type="checkbox" name="do4u_shop[bullets]" value="1"' . checked( (int) $s['bullets'], 1, false ) . '> ' . esc_html__( 'Add the bullet points of do4u.eu as a list below the description', 'do4u' ) . '</label></td></tr>';
-		echo '<tr><th scope="row"><label for="do4u-shop-s-size">' . esc_html__( 'Entries per batch', 'do4u' ) . '</label></th><td><input type="number" id="do4u-shop-s-size" name="do4u_shop[batch_size]" min="1" max="200" value="' . esc_attr( (string) $s['batch_size'] ) . '" class="small-text"><p class="description">' . esc_html__( 'Your do4u.eu package sets the upper limit (Free: 20).', 'do4u' ) . '</p></td></tr>';
+		echo '<tr><th scope="row"><label for="do4u-shop-s-size">' . esc_html__( 'Entries per batch', 'do4u' ) . '</label></th><td><input type="number" id="do4u-shop-s-size" name="do4u_shop[batch_size]" min="1" max="200" step="1" inputmode="numeric" value="' . esc_attr( (string) $s['batch_size'] ) . '" class="small-text" aria-describedby="do4u-shop-s-size-note"><p class="description" id="do4u-shop-s-size-note">' . esc_html__( 'Your do4u.eu package sets the upper limit (Free: 20).', 'do4u' ) . '</p></td></tr>';
 		echo '<tr><th scope="row">' . esc_html__( 'Results at do4u.eu', 'do4u' ) . '</th><td><label class="do4u-shop-check"><input type="checkbox" name="do4u_shop[delete_remote]" value="1"' . checked( (int) $s['delete_remote'], 1, false ) . '> ' . esc_html__( 'Delete a batch at do4u.eu as soon as its results are imported here', 'do4u' ) . '</label></td></tr>';
 		echo '<tr><th scope="row">' . esc_html__( 'SEO fields', 'do4u' ) . '</th><td>';
 		if ( Do4u_Shop_Seo::has_plugin() ) {

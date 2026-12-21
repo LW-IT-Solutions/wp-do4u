@@ -344,3 +344,30 @@
 .do4u-wrap summary:focus-visible,
 #do4u_wp_dashboard a:focus-visible,
 #do4u_wp_dashboard .button:focus-visible { outline: 2px solid var(--wp-admin-theme-color, #2271b1); outline-offset: 2px; box-shadow: none; }
+
+/* ---- 1.5.0 ---------------------------------------------------------------------------------------------------------- */
+
+/* Budget fields hold up to nine digits; small-text cut them off. */
+.do4u-budget-input { width: 10em; max-width: 100%; }
+/* A check card reacts to the keyboard focus like to the mouse. */
+.do4u-checks li:focus-within { background: #fff; box-shadow: inset 0 0 0 1px var(--do4u-group); }
+/* Order of the newsletter articles. */
+.do4u-picked li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.do4u-picked .do4u-offer-heading { flex: 1 1 12em; margin: 0; }
+.do4u-picker-move.button { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; padding: 0 4px; }
+.do4u-picker-move .dashicons { width: 16px; height: 16px; font-size: 16px; }
+.do4u-picker-remove { margin-left: auto; }
+.do4u-picker [aria-disabled="true"] { opacity: .65; cursor: progress; }
+/* Filter field above the tool buttons of the classic editor box. */
+.do4u-action-filter { margin: 0 0 8px; }
+.do4u-actions .button[hidden] { display: none; }
+/* Windows high contrast: focus and states without colour or shadow tricks. */
+@media (forced-colors: active) {
+	.do4u-ring-part:focus-visible { outline: 2px solid CanvasText; filter: none; }
+	.do4u-pill, .do4u-badge, .do4u-count { border: 1px solid CanvasText; }
+	.do4u-meter span { background: Highlight; forced-color-adjust: none; }
+	.do4u-places a:focus-visible, .do4u-cats a:focus-visible { outline: 2px solid Highlight; }
+}
+@media (max-width: 600px) {
+	.do4u-picker-move.button { min-width: 44px; min-height: 36px; }
+}

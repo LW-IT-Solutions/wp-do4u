@@ -91,7 +91,13 @@
 						.then( function ( json ) {
 							if ( json && json.token ) {
 								send( { type: 'token', token: json.token } );
+							} else {
+								report( 'do4u:renewfailed', { widget: data.widget, tool: data.tool } );
 							}
+						} )
+						.catch( function () {
+							// No network or no JSON: the tool cannot go on with an expired session; the page says so.
+							report( 'do4u:renewfailed', { widget: data.widget, tool: data.tool } );
 						} );
 				}
 			}

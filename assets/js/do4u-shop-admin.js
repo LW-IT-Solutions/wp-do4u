@@ -197,16 +197,31 @@
 		} );
 	}
 
-	// Tool cards: mark the chosen one.
+	/*
+	 * Tool cards: mark the chosen one. A click with the mouse or a tap shows the fields of the new choice at once. The
+	 * arrow keys move through a radio group and would reload the page at every step, so with the keyboard the choice
+	 * only moves, and "Show products" loads it.
+	 */
+	var byPointer = false;
+	var toolSet = document.querySelector( '.do4u-shop-tools' );
+	if ( toolSet ) {
+		toolSet.addEventListener( 'pointerdown', function () {
+			byPointer = true;
+		} );
+		toolSet.addEventListener( 'keydown', function () {
+			byPointer = false;
+		} );
+	}
 	document.querySelectorAll( '.do4u-shop-tool input' ).forEach( function ( r ) {
 		r.addEventListener( 'change', function () {
 			document.querySelectorAll( '.do4u-shop-tool' ).forEach( function ( l ) {
 				l.classList.toggle( 'is-selected', l.contains( r ) && r.checked );
 			} );
 			// Fields and options depend on the tool: show them for the new choice.
-			if ( r.form ) {
+			if ( r.form && byPointer ) {
 				r.form.submit();
 			}
+			byPointer = false;
 		} );
 	} );
 
@@ -394,10 +409,38 @@
 			data.append( 'batch', box.getAttribute( 'data-do4u-shop-poll' ) );
 			window.fetch( cfg.ajax, { method: 'POST', body: data, credentials: 'same-origin' } )
 				.then( function ( r ) {
-					return r.json();
+					return r.text().then( function ( raw ) {
+						var json = null;
+						try {
+							json = JSON.parse( raw );
+						} catch ( err ) {
+							json = null;
+						}
+						// "-1" is valid JSON too (a number): only an object is an answer of the plugin.
+						if ( json && 'object' === typeof json ) {
+							return json;
+						}
+						// WordPress answers "-1" (status 403) when the security token of the page has expired.
+						if ( 403 === r.status || '-1' === raw.trim() ) {
+							return { success: false, data: { message: i18n.expired, expired: true } };
+						}
+						throw new Error( 'invalid answer' );
+					} );
 				} )
 				.then( function ( r ) {
 					busy = false;
+					if ( r && r.data && r.data.expired ) {
+						// Asking again cannot help: only a reload gives the page a new token.
+						failures = MAX_FAILURES;
+						if ( errBox ) {
+							setText( errText, String( r.data.message || '' ) );
+							if ( retry ) {
+								retry.hidden = true;
+							}
+							errBox.hidden = false;
+						}
+						return;
+					}
 					if ( ! r || ! r.success ) {
 						fail( r && r.data && r.data.message ? String( r.data.message ) : '' );
 						return;

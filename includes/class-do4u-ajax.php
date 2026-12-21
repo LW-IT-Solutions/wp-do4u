@@ -24,9 +24,8 @@ final class Do4u_Ajax {
 		add_action( 'wp_ajax_do4u_wp_newsletter_fill', array( self::class, 'newsletter_fill' ) );
 	}
 
-	/** Nonce and base right, the same for every endpoint. */
+	/** Base right, the same for every endpoint. Each handler checks its nonce itself right before this. */
 	private static function guard(): void {
-		check_ajax_referer( self::NONCE );
 		if ( ! current_user_can( Do4u_Plugin::capability() ) ) {
 			wp_send_json_error( array( 'message' => __( 'You are not allowed to use do4u.eu tools.', 'do4u' ) ), 403 );
 		}
@@ -55,7 +54,7 @@ final class Do4u_Ajax {
 	 * @return string
 	 */
 	private static function field( string $name, string $kind = 'text' ): string {
-		// guard() checked the nonce already; checking it where the input is read keeps that visible. The value is sanitized
+		// The handler checked the nonce already; checking it where the input is read keeps that visible. The value is sanitized
 		// as it is read: one line of text by default, several lines for a text result, allowed post HTML for an HTML result.
 		// The callers narrow it further per target (sanitize_key, absint, Do4u_Apply).
 		check_ajax_referer( self::NONCE );
@@ -86,6 +85,7 @@ final class Do4u_Ajax {
 
 	/** Everything the browser needs to open a tool: fresh session token, prefill, takeovers. */
 	public static function open(): void {
+		check_ajax_referer( self::NONCE );
 		self::guard();
 		try {
 			$place = Do4u_Places::build( sanitize_key( self::field( 'tool' ) ), sanitize_key( self::field( 'preset' ) ), self::context() );
@@ -125,8 +125,8 @@ final class Do4u_Ajax {
 
 	/** Renews an expired session token. The widget loader calls this address and reads "token" from the answer. */
 	public static function session(): void {
+		check_ajax_referer( self::NONCE );
 		self::guard();
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- guard() checked the nonce.
 		$tool = isset( $_GET['tool'] ) ? sanitize_key( wp_unslash( $_GET['tool'] ) ) : '';
 		if ( ! Do4u_Catalog::valid_name( $tool ) || ! isset( Do4u_Places::plugin_tools()[ $tool ] ) ) {
 			wp_send_json_error( array( 'message' => __( 'This tool is not available.', 'do4u' ) ), 400 );
@@ -143,6 +143,7 @@ final class Do4u_Ajax {
 
 	/** Takes a result over, see Do4u_Apply. */
 	public static function apply(): void {
+		check_ajax_referer( self::NONCE );
 		self::guard();
 		try {
 			$answer = Do4u_Apply::run(
@@ -165,6 +166,7 @@ final class Do4u_Ajax {
 
 	/** Starts an alt text job. Only reached by the click on start in the dialog; opening the dialog sends nothing. */
 	public static function job_start(): void {
+		check_ajax_referer( self::NONCE );
 		self::guard();
 		try {
 			$answer = Do4u_Jobs::start_alt( absint( self::field( 'object_id' ) ), self::field( 'request' ) );
@@ -177,6 +179,7 @@ final class Do4u_Ajax {
 
 	/** State of an alt text job. */
 	public static function job_status(): void {
+		check_ajax_referer( self::NONCE );
 		self::guard();
 		try {
 			$answer = Do4u_Jobs::status( self::field( 'job' ) );
@@ -189,6 +192,7 @@ final class Do4u_Ajax {
 
 	/** Search for the newsletter selection: published posts and pages from the database. */
 	public static function find_posts(): void {
+		check_ajax_referer( self::NONCE );
 		self::guard();
 		$type  = sanitize_key( self::field( 'type' ) );
 		$types = Do4u_Plugin::post_types();
@@ -206,6 +210,7 @@ final class Do4u_Ajax {
 
 	/** Lines for the newsletter form from the selection. */
 	public static function newsletter_fill(): void {
+		check_ajax_referer( self::NONCE );
 		self::guard();
 		try {
 			$place = Do4u_Places::build( '', 'posts_newsletter', self::context() );
@@ -224,6 +229,7 @@ final class Do4u_Ajax {
 
 	/** Balance for the dashboard box. Separate request, so that a slow connection never holds up the dashboard. */
 	public static function balance(): void {
+		check_ajax_referer( self::NONCE );
 		self::guard();
 		// At most every five minutes GET /balance (the same stored answer as on the overview); in between the stored number is shown.
 		try {

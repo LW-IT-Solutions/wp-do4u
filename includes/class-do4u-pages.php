@@ -16,7 +16,9 @@ final class Do4u_Pages {
 		$notice = get_transient( $key );
 		if ( is_array( $notice ) ) {
 			delete_transient( $key );
-			printf( '<div class="notice notice-%1$s" role="status"><p>%2$s</p></div>', esc_attr( (string) $notice['type'] ), esc_html( (string) $notice['text'] ) );
+			$type = in_array( (string) $notice['type'], array( 'success', 'error', 'warning', 'info' ), true ) ? (string) $notice['type'] : 'info';
+			// Errors are announced at once, everything else politely; every pending notice can be dismissed.
+			printf( '<div class="notice notice-%1$s is-dismissible" role="%2$s"><p>%3$s</p></div>', esc_attr( $type ), esc_attr( 'error' === $type ? 'alert' : 'status' ), esc_html( (string) $notice['text'] ) );
 		}
 		if ( Do4u_Connection::origin_changed() ) {
 			if ( current_user_can( 'manage_options' ) ) {
@@ -282,7 +284,7 @@ final class Do4u_Pages {
 				)
 			) . '</li></ul></div></div>';
 			self::expiry( $balance );
-			printf( '<p class="do4u-card-foot"><a href="%1$s" target="_blank" rel="noopener noreferrer"><span class="do4u-link-text">%2$s</span><span class="dashicons dashicons-external" aria-hidden="true"></span></a></p></section>', esc_url( $site . '/credits' ), esc_html__( 'Buy credits at do4u.eu', 'do4u' ) );
+			printf( '<p class="do4u-card-foot"><a href="%1$s" target="_blank" rel="noopener noreferrer"><span class="do4u-link-text">%2$s</span><span class="dashicons dashicons-external" aria-hidden="true"></span><span class="screen-reader-text"> %3$s</span></a></p></section>', esc_url( $site . '/credits' ), esc_html__( 'Buy credits at do4u.eu', 'do4u' ), esc_html__( '(opens in a new tab)', 'do4u' ) );
 			echo '<section class="do4u-card do4u-card-budget"><h2><span class="dashicons dashicons-dashboard" aria-hidden="true"></span>' . esc_html__( 'Budget of this site', 'do4u' ) . '</h2>';
 			$day_part = ( (int) wp_date( 'G' ) * 60 + (int) wp_date( 'i' ) ) / 1440;
 			$mday     = (int) wp_date( 'j' );
@@ -374,7 +376,7 @@ final class Do4u_Pages {
 		if ( ! $all ) {
 			echo '<div class="do4u-empty"><span class="dashicons dashicons-screenoptions" aria-hidden="true"></span>';
 			echo '<h2>' . esc_html__( 'Your do4u.eu account offers no tool for WordPress yet.', 'do4u' ) . '</h2>';
-			printf( '<p><a class="button" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a></p></div></div>', esc_url( Do4u_Api::site() . '/credits' ), esc_html__( 'Plans and credits at do4u.eu', 'do4u' ) );
+			printf( '<p><a class="button" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s<span class="screen-reader-text"> %3$s</span></a></p></div></div>', esc_url( Do4u_Api::site() . '/credits' ), esc_html__( 'Plans and credits at do4u.eu', 'do4u' ), esc_html__( '(opens in a new tab)', 'do4u' ) );
 			return;
 		}
 		$labels = Do4u_Catalog::categories();
@@ -650,10 +652,10 @@ final class Do4u_Pages {
 		$month     = (int) ( $widget['budget_month'] ?? Do4u_Connection::BUDGET_MONTH );
 		$budget    = static function () use ( $day, $month ): void {
 			echo '<tr><th scope="row"><label for="do4u-budget-day">' . esc_html__( 'Credits per day', 'do4u' ) . '</label></th>';
-			printf( '<td><input type="number" class="small-text" id="do4u-budget-day" name="budget_day" min="1" max="10000000" value="%d" required> <span class="do4u-unit">%s</span></td></tr>', (int) $day, esc_html__( 'credits', 'do4u' ) );
+			printf( '<td><input type="number" class="do4u-budget-input" id="do4u-budget-day" name="budget_day" min="1" max="10000000" step="1" inputmode="numeric" value="%d" required aria-describedby="do4u-budget-note"> <span class="do4u-unit">%s</span></td></tr>', (int) $day, esc_html__( 'credits', 'do4u' ) );
 			echo '<tr><th scope="row"><label for="do4u-budget-month">' . esc_html__( 'Credits per month', 'do4u' ) . '</label></th>';
-			printf( '<td><input type="number" class="small-text" id="do4u-budget-month" name="budget_month" min="1" max="100000000" value="%d" required> <span class="do4u-unit">%s</span>', (int) $month, esc_html__( 'credits', 'do4u' ) );
-			echo '<p class="description">' . esc_html__( 'Upper limit for all tools on this site together. do4u.eu stops new jobs when it is reached.', 'do4u' ) . '</p></td></tr>';
+			printf( '<td><input type="number" class="do4u-budget-input" id="do4u-budget-month" name="budget_month" min="1" max="100000000" step="1" inputmode="numeric" value="%d" required aria-describedby="do4u-budget-note"> <span class="do4u-unit">%s</span>', (int) $month, esc_html__( 'credits', 'do4u' ) );
+			echo '<p class="description" id="do4u-budget-note">' . esc_html__( 'Upper limit for all tools on this site together. do4u.eu stops new jobs when it is reached.', 'do4u' ) . '</p></td></tr>';
 		};
 
 		if ( $connected && '' !== $problem ) {
@@ -702,13 +704,14 @@ final class Do4u_Pages {
 		wp_nonce_field( 'do4u_wp_connect' );
 		echo '<table class="form-table" role="presentation"><tr><th scope="row"><label for="do4u-key">' . esc_html__( 'API key', 'do4u' ) . '</label></th><td>';
 		printf(
-			'<input type="password" class="regular-text" id="do4u-key" name="api_key" autocomplete="new-password" spellcheck="false" placeholder="%s">',
+			'<input type="password" class="regular-text" id="do4u-key" name="api_key" autocomplete="new-password" spellcheck="false" autocapitalize="off" aria-describedby="do4u-key-note" placeholder="%s">',
 			esc_attr( Do4u_Secret::has() ? __( 'Saved. Never displayed again.', 'do4u' ) : 'd4u_…' )
 		);
 		printf(
-			'<p class="description"><a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a></p></td></tr>',
+			'<p class="description" id="do4u-key-note"><a href="%1$s" target="_blank" rel="noopener noreferrer">%2$s<span class="screen-reader-text"> %3$s</span></a></p></td></tr>',
 			esc_url( $site . '/api-keys' ),
-			esc_html__( 'Create a key in your do4u.eu account', 'do4u' )
+			esc_html__( 'Create a key in your do4u.eu account', 'do4u' ),
+			esc_html__( '(opens in a new tab)', 'do4u' )
 		);
 		if ( ! $connected ) {
 			$budget();

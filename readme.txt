@@ -4,7 +4,7 @@ Tags: ai writing, content, seo, woocommerce, alt text
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 8.1
-Stable tag: 1.4.0
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -213,6 +213,19 @@ Deleting the plugin revokes the widget at do4u.eu as far as it can be reached an
 
 == Changelog ==
 
+= 1.5.0 =
+* Tool dialogs ask before closing when a result has not been taken over yet, a tool page asks before it is left, and several dialogs no longer share element ids.
+* An expired security token of the page is reported as such ("Reload the page"), not as a network error; the same in the progress of a shop batch.
+* When an open tool cannot renew its session, the dialog says so instead of staying silent.
+* Newsletter: articles can be moved up and down, the focus stays in the list after "Remove", an older search answer can no longer replace a newer one, and a failed search says so.
+* Editor: a filter field for the tool list in the sidebar and in the classic box; without https the editor, the product box and the list actions say that the tools are blocked instead of offering them.
+* Editor on WordPress 6.4: taking over an excerpt no longer stops at a missing editor function.
+* Shop: choosing a tool with the arrow keys no longer reloads the page at every step; "Show products" loads the choice.
+* Shop: the filter for empty descriptions also finds texts with only spaces or empty paragraphs, like the text overview; word counts are right for accented letters; the product search has a visible label.
+* Settings: wider budget fields, a note when the budget per day is higher than per month, and dismissible notices; errors are announced at once.
+* Links that open do4u.eu in a new tab say so to screen readers; focus and states in Windows high contrast mode.
+* Each Ajax handler checks its nonce itself.
+
 = 1.4.0 =
 * The service address is fixed to https://do4u.eu; a constant in wp-config.php can no longer change it. The tool frame loads only from https://do4u.eu.
 * HTML results: links and images are checked with the HTML API of WordPress. Links that were neither in your text nor point to your site lose their address and keep their text; images from other sites are replaced by their alt text.
@@ -286,6 +299,9 @@ Deleting the plugin revokes the widget at do4u.eu as far as it can be reached an
 * Private preview for testing.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+Safer closing of tool dialogs, clearer messages when a page has expired, keyboard fixes in the shop tools and a filter for the editor tools. No change to what is sent.
 
 = 1.4.0 =
 Fixed service address, safer handling of links and images in HTML results, and a cancelled shop batch no longer loses results that were already done.

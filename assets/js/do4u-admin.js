@@ -36,8 +36,18 @@
 			body.append( name, data[ name ] );
 		} );
 		return fetch( cfg.ajaxUrl, { method: 'POST', credentials: 'same-origin', body: body } ).then( function ( response ) {
-			return response.json().then( function ( json ) {
-				return { ok: !! ( response.ok && json && json.success ), data: ( json && json.data ) || {} };
+			return response.text().then( function ( raw ) {
+				var json = parse( raw );
+				// "-1" is valid JSON too (a number): only an object is an answer of the plugin.
+				if ( ! json || 'object' !== typeof json ) {
+					// WordPress answers "-1" (status 403) when the security token of the page has expired. Asking again
+					// cannot help, so this is not a network error: only a reload gives the page a new token.
+					if ( 403 === response.status || '-1' === raw.trim() ) {
+						return { ok: false, data: { message: t( 'tokenExpired' ), code: 'token_expired' } };
+					}
+					throw new Error( 'invalid answer' );
+				}
+				return { ok: !! ( response.ok && json.success ), data: json.data || {} };
 			} );
 		} );
 	}
@@ -392,6 +402,14 @@
 		line.classList.toggle( 'do4u-error', !! isError );
 	}
 
+	/* A result was taken over, saved or copied: closing the dialog no longer loses anything. */
+	function taken( row ) {
+		var box = row.parentNode;
+		if ( box && box.parentNode ) {
+			box.parentNode.do4uOpenResult = false;
+		}
+	}
+
 	function applyOffer( offer, value, row, opened, closeHost ) {
 		var adapter = adapterFor( offer.target, opened );
 		var serverWrites = 'draft' === offer.target || 'new_draft' === offer.target || ( 'alt' === offer.target && ! adapter ) || ( 0 === offer.target.indexOf( 'seo_' ) && ! adapter && !! opened.object_id );
@@ -420,6 +438,7 @@
 					return;
 				}
 				if ( answer.data.edit_link ) {
+					taken( row );
 					say( row, t( 'draftSaved' ) );
 					var open = el( 'a', 'button', t( 'openDraft' ) );
 					open.href = answer.data.edit_link;
@@ -429,6 +448,7 @@
 					return;
 				}
 				if ( answer.data.stored ) {
+					taken( row );
 					say( row, t( 'stored' ) );
 					return;
 				}
@@ -441,6 +461,7 @@
 					return;
 				}
 				adapter.write( clean );
+				taken( row );
 				say( row, t( 'applied' ) );
 				/* Title and description of an SEO result are taken over one after the other from the same dialog. */
 				if ( 0 !== offer.target.indexOf( 'seo_' ) ) {
@@ -473,6 +494,9 @@
 			return;
 		}
 		box.hidden = false;
+		if ( box.parentNode ) {
+			box.parentNode.do4uOpenResult = true;
+		}
 		box.appendChild( el( 'h2', '', t( 'resultHeading' ) ) );
 		rows.forEach( function ( item ) {
 			var row = el( 'div', 'do4u-offer' );
@@ -494,6 +518,7 @@
 			copy.type = 'button';
 			copy.addEventListener( 'click', function () {
 				copyText( item.value ).then( function () {
+					taken( row );
 					say( row, t( 'copied' ) );
 				} ).catch( function () {
 					say( row, t( 'copyFailed' ), true );
@@ -762,6 +787,11 @@
 				} );
 				widget.addEventListener( 'do4u:expired', function () {
 					status.textContent = t( 'expired' );
+					status.classList.remove( 'do4u-error' );
+				} );
+				widget.addEventListener( 'do4u:renewfailed', function () {
+					status.textContent = t( 'renewFailed' );
+					status.classList.add( 'do4u-error' );
 				} );
 				host.appendChild( widget );
 				host.appendChild( offers );
@@ -779,21 +809,54 @@
 		} );
 	}
 
-	/* A native dialog brings the focus trap, Escape and the return of focus to the button that opened it. */
+	/*
+	 * A native dialog brings the focus trap, Escape and the return of focus to the button that opened it. While a result
+	 * is shown that was not taken over yet, Close and Escape ask first: the result would be lost with the dialog.
+	 */
+	var dialogCount = 0;
 	function openDialog( request ) {
+		var n = ++dialogCount;
 		var dialog = el( 'dialog', 'do4u-dialog' );
 		var heading = el( 'h2', '', request.title || 'do4u.eu' );
-		heading.id = 'do4u-dialog-title';
+		heading.id = 'do4u-dialog-title-' + n;
 		dialog.setAttribute( 'aria-labelledby', heading.id );
 		var head = el( 'div', 'do4u-dialog-head' );
 		head.appendChild( heading );
 		var close = el( 'button', 'button', t( 'close' ) );
 		close.type = 'button';
-		close.addEventListener( 'click', function () {
+		var body = el( 'div', 'do4u-dialog-body' );
+		var leave = function () {
+			if ( body.do4uOpenResult ) {
+				ask( t( 'closeAsk' ), t( 'closeOk' ), false, function () {
+					body.do4uOpenResult = false;
+					dialog.close();
+				}, close );
+				return;
+			}
 			dialog.close();
+		};
+		close.addEventListener( 'click', leave );
+		/*
+		 * Escape: the browser only lets a page stop the close once per user action, so the key is caught first where it
+		 * can be; "cancel" covers Escape while the focus is inside the tool frame.
+		 */
+		dialog.addEventListener( 'keydown', function ( event ) {
+			if ( 'Escape' === event.key && body.do4uOpenResult && event.target.closest( '.do4u-dialog' ) === dialog ) {
+				event.preventDefault();
+				event.stopPropagation();
+				leave();
+			}
+		} );
+		dialog.addEventListener( 'cancel', function ( event ) {
+			// Not cancelable (no user action since the last close request): the dialog closes anyway, so no question.
+			if ( body.do4uOpenResult && event.cancelable ) {
+				event.preventDefault();
+				if ( ! document.querySelector( 'dialog.do4u-confirm-dialog[open]' ) ) {
+					leave();
+				}
+			}
 		} );
 		head.appendChild( close );
-		var body = el( 'div', 'do4u-dialog-body' );
 		dialog.appendChild( head );
 		dialog.appendChild( body );
 		dialog.addEventListener( 'close', function () {
@@ -1083,12 +1146,40 @@
 				label.appendChild( radio );
 				label.appendChild( document.createTextNode( ' ' + t( 'pickMain' ) ) );
 				row.appendChild( label );
+				/* Order of the articles in the newsletter: up and down, announced for screen readers. */
+				var at = selected.indexOf( item );
+				[ [ 'pickUp', -1, 'arrow-up-alt2' ], [ 'pickDown', 1, 'arrow-down-alt2' ] ].forEach( function ( move ) {
+					var target = at + move[ 1 ];
+					var btn = el( 'button', 'button button-small do4u-picker-move' );
+					btn.type = 'button';
+					btn.setAttribute( 'aria-label', t( move[ 0 ] ) + ': ' + item.title );
+					btn.title = t( move[ 0 ] );
+					var icon = el( 'span', 'dashicons dashicons-' + move[ 2 ] );
+					icon.setAttribute( 'aria-hidden', 'true' );
+					btn.appendChild( icon );
+					btn.disabled = target < 0 || target >= selected.length;
+					btn.addEventListener( 'click', function () {
+						selected.splice( at, 1 );
+						selected.splice( target, 0, item );
+						drawSelected();
+						line.textContent = t( 'pickMoved' ).replace( '%1$s', item.title ).replace( '%2$d', String( target + 1 ) ).replace( '%3$d', String( selected.length ) );
+						var again = chosen.querySelectorAll( 'li' )[ target ];
+						var same = again && again.querySelector( '.do4u-picker-move:not([disabled])[title="' + t( move[ 0 ] ) + '"]' );
+						var other = again && again.querySelector( '.do4u-picker-move:not([disabled])' );
+						( same || other || query ).focus();
+					} );
+					row.appendChild( btn );
+				} );
 				var drop = el( 'button', 'button-link do4u-picker-remove', t( 'pickRemove' ) + ': ' + item.title );
 				drop.type = 'button';
 				drop.addEventListener( 'click', function () {
 					remove( item.id );
 					drawSelected();
 					drawResults();
+					line.textContent = t( 'pickRemoved' ).replace( '%s', item.title );
+					/* The button is gone: the focus goes to the next remove button, or back to the search. */
+					var buttons = chosen.querySelectorAll( '.do4u-picker-remove' );
+					( buttons[ Math.min( at, buttons.length - 1 ) ] || query ).focus();
 				} );
 				row.appendChild( drop );
 				chosen.appendChild( row );
@@ -1096,11 +1187,25 @@
 		}
 
 		var searchTimer = null;
+		var searchRound = 0;
 		function search() {
+			/* Only the answer to the newest search is drawn: a slow older answer must not overwrite it. */
+			var round = ++searchRound;
 			post( 'do4u_wp_find_posts', { q: query.value, type: type.value } ).then( function ( answer ) {
-				found = answer.ok ? answer.data.items : [];
+				if ( round !== searchRound ) {
+					return;
+				}
+				if ( ! answer.ok ) {
+					found = [];
+					results.replaceChildren( el( 'li', 'do4u-meta do4u-error', answer.data.message || t( 'pickSearchErr' ) ) );
+					return;
+				}
+				found = answer.data.items || [];
 				drawResults();
 			} ).catch( function () {
+				if ( round !== searchRound ) {
+					return;
+				}
 				line.textContent = t( 'network' );
 				retryAfter( line, search );
 			} );
@@ -1111,17 +1216,27 @@
 		} );
 		type.addEventListener( 'change', search );
 
-		box.querySelector( '[data-do4u-picker-apply]' ).addEventListener( 'click', function () {
+		var applyButton = box.querySelector( '[data-do4u-picker-apply]' );
+		applyButton.addEventListener( 'click', function () {
 			if ( ! selected.length ) {
 				line.textContent = t( 'pickEmpty' );
 				return;
 			}
+			if ( applyButton.getAttribute( 'aria-disabled' ) ) {
+				return;
+			}
+			/* One request at a time: a second click while the first runs would fill the form twice. */
+			applyButton.setAttribute( 'aria-disabled', 'true' );
+			var done = function () {
+				applyButton.removeAttribute( 'aria-disabled' );
+			};
 			post( 'do4u_wp_newsletter_fill', {
 				context_ids: selected.map( function ( item ) {
 					return item.id;
 				} ).join( ',' ),
 				context_main: main
 			} ).then( function ( answer ) {
+				done();
 				if ( ! answer.ok ) {
 					line.textContent = answer.data.message || t( 'network' );
 					return;
@@ -1133,6 +1248,7 @@
 				}
 				line.textContent = ( answer.data.notices || [] ).concat( [ t( 'pickFilled' ) ] ).join( ' ' );
 			} ).catch( function () {
+				done();
 				line.textContent = t( 'network' );
 			} );
 		} );
@@ -1143,9 +1259,15 @@
 				if ( answer.ok ) {
 					selected = answer.data.selected || [];
 					main = selected.length ? selected[ 0 ].id : 0;
+				} else if ( answer.data.message ) {
+					line.textContent = answer.data.message;
 				}
 				drawSelected();
 				drawResults();
+			} ).catch( function () {
+				/* The posts from the list could not be loaded: an empty choice, and the page says why. */
+				line.textContent = t( 'network' );
+				drawSelected();
 			} );
 		} else {
 			drawSelected();
@@ -1176,18 +1298,24 @@
 	}
 
 	/* Buttons with data-do4u-confirm ask in an own dialog before their form is sent. */
-	function confirmFirst( button ) {
+	/*
+	 * Own question in a native modal dialog: focus stays inside, Escape and "Cancel" say no, focus goes back to what was
+	 * focused before. Every dialog gets its own ids, so two open at once (a tool dialog and this question) never clash.
+	 */
+	var askCount = 0;
+	function ask( message, okLabel, destructive, onYes, back ) {
+		var n = ++askCount;
 		var dialog = el( 'dialog', 'do4u-confirm-dialog' );
-		var text = el( 'p', '', button.getAttribute( 'data-do4u-confirm' ) );
+		var text = el( 'p', '', message );
 		var actions = el( 'p', 'do4u-confirm-actions' );
 		var cancel = el( 'button', 'button', t( 'cancel' ) );
-		var ok = el( 'button', 'button button-primary', button.getAttribute( 'data-do4u-confirm-ok' ) || button.value || t( 'confirm' ) );
-		text.id = 'do4u-confirm-text';
+		var ok = el( 'button', 'button button-primary', okLabel || t( 'confirm' ) );
+		text.id = 'do4u-confirm-text-' + n;
 		dialog.setAttribute( 'aria-modal', 'true' );
 		dialog.setAttribute( 'aria-labelledby', text.id );
 		cancel.type = 'button';
 		ok.type = 'button';
-		if ( button.classList.contains( 'delete' ) ) {
+		if ( destructive ) {
 			ok.classList.add( 'is-destructive' );
 		}
 		actions.appendChild( cancel );
@@ -1216,15 +1344,21 @@
 			var yes = 'ok' === dialog.returnValue;
 			dialog.remove();
 			if ( yes ) {
-				button.setAttribute( 'data-do4u-confirmed', '1' );
-				button.click();
-			} else {
-				button.focus();
+				onYes();
+			} else if ( back && back.focus ) {
+				back.focus();
 			}
 		} );
 		document.body.appendChild( dialog );
 		dialog.showModal();
 		cancel.focus();
+	}
+
+	function confirmFirst( button ) {
+		ask( button.getAttribute( 'data-do4u-confirm' ), button.getAttribute( 'data-do4u-confirm-ok' ) || button.value || t( 'confirm' ), button.classList.contains( 'delete' ), function () {
+			button.setAttribute( 'data-do4u-confirmed', '1' );
+			button.click();
+		}, button );
 	}
 
 	document.addEventListener( 'click', function ( event ) {
@@ -1262,8 +1396,51 @@
 		}
 	} );
 
+	/* Classic editor box: a filter field above a long list of tool buttons. */
+	function setupActionFilter() {
+		document.querySelectorAll( '[data-do4u-action-filter]' ).forEach( function ( input ) {
+			var box = input.closest( '.inside' ) || document;
+			var list = box.querySelector( '[data-do4u-actions]' );
+			var none = box.querySelector( '[data-do4u-actions-none]' );
+			if ( ! list ) {
+				return;
+			}
+			var buttons = list.querySelectorAll( 'button' );
+			if ( buttons.length <= 8 ) {
+				return;
+			}
+			input.closest( '.do4u-action-filter' ).hidden = false;
+			input.addEventListener( 'input', function () {
+				var needle = input.value.trim().toLowerCase();
+				var shown = 0;
+				buttons.forEach( function ( button ) {
+					var hit = ! needle || -1 !== button.textContent.toLowerCase().indexOf( needle );
+					button.hidden = ! hit;
+					shown += hit ? 1 : 0;
+				} );
+				if ( none ) {
+					none.textContent = shown ? '' : t( 'filterNone' );
+				}
+			} );
+			input.addEventListener( 'keydown', function ( event ) {
+				// Enter would save the post: in the box it opens the only remaining tool instead, or does nothing.
+				if ( 'Enter' !== event.key ) {
+					return;
+				}
+				event.preventDefault();
+				var left = Array.prototype.filter.call( buttons, function ( button ) {
+					return ! button.hidden;
+				} );
+				if ( 1 === left.length ) {
+					left[ 0 ].click();
+				}
+			} );
+		} );
+	}
+
 	function init() {
 		setupClassicEditor();
+		setupActionFilter();
 		setupCatalogFilter();
 		setupCategoryRow();
 		setupOverview();
@@ -1272,6 +1449,13 @@
 			var request = parse( panel.getAttribute( 'data-do4u-panel' ) );
 			if ( request ) {
 				mount( panel, request, function () {} );
+				/* On a tool page, leaving with a result that was not taken over asks first (the browser's own question). */
+				window.addEventListener( 'beforeunload', function ( event ) {
+					if ( panel.do4uOpenResult ) {
+						event.preventDefault();
+						event.returnValue = '';
+					}
+				} );
 			}
 		} );
 		setupPicker();

@@ -141,6 +141,19 @@ final class Do4u_Admin {
 				'jobPaused'     => __( 'Checking paused while this tab is in the background. It goes on when you come back.', 'do4u' ),
 				'jobStuck'      => __( 'do4u.eu could not be asked for the result. Your job keeps running there.', 'do4u' ),
 				'noDialog'      => __( 'This browser cannot show the confirmation. Please use a current browser to do this.', 'do4u' ),
+				'tokenExpired'  => __( 'The security token of this page has expired. Reload the page and try again.', 'do4u' ),
+				'renewFailed'   => __( 'The session could not be renewed. Close the tool and open it again.', 'do4u' ),
+				'closeAsk'      => __( 'Close the tool? The result has not been taken over yet and is lost when the tool closes.', 'do4u' ),
+				'closeOk'       => __( 'Close anyway', 'do4u' ),
+				'pickSearchErr' => __( 'The search failed.', 'do4u' ),
+				'pickUp'        => __( 'Move up', 'do4u' ),
+				'pickDown'      => __( 'Move down', 'do4u' ),
+				/* translators: 1: title of the post, 2: position, 3: number of posts */
+				'pickMoved'     => __( '%1$s is now at position %2$d of %3$d.', 'do4u' ),
+				/* translators: %s: title of the post */
+				'pickRemoved'   => __( '%s was removed.', 'do4u' ),
+				'filterTools'   => __( 'Filter tools', 'do4u' ),
+				'filterNone'    => __( 'No tool matches.', 'do4u' ),
 			),
 		);
 	}
@@ -216,7 +229,12 @@ final class Do4u_Admin {
 		[ $day, $month ] = self::budget_from_form( 'do4u_wp_budget' );
 		try {
 			Do4u_Connection::change_budget( $day, $month );
-			self::notify( __( 'Budget saved. Tools that are open must be opened again.', 'do4u' ) );
+			if ( $day > $month ) {
+				// Allowed by do4u.eu, but the day budget can then never be used up: say which limit counts.
+				self::notify( __( 'Budget saved. The budget per day is higher than the budget per month, so the monthly budget is the limit. Tools that are open must be opened again.', 'do4u' ), 'warning' );
+			} else {
+				self::notify( __( 'Budget saved. Tools that are open must be opened again.', 'do4u' ) );
+			}
 		} catch ( Do4u_Error $error ) {
 			self::notify( $error->plain(), 'error' );
 		}

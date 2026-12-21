@@ -25,6 +25,16 @@ final class Do4u_Lists {
 		add_filter( 'attachment_fields_to_edit', array( self::class, 'attachment_field' ), 10, 2 );
 	}
 
+	/**
+	 * Whether the tools in the frame can open: connected, and wp-admin on https. Without https these links could only
+	 * lead to a page that says the tools are blocked, so they are left out; the alt text job runs on the server and stays.
+	 *
+	 * @return bool
+	 */
+	private static function tools_open(): bool {
+		return Do4u_Connection::is_connected() && '' === Do4u_Connection::origin_problem();
+	}
+
 	/** Adds the bulk action for each post type. */
 	public static function register_bulk(): void {
 		foreach ( Do4u_Plugin::post_types() as $type ) {
@@ -40,7 +50,7 @@ final class Do4u_Lists {
 	 * @return array
 	 */
 	public static function bulk_actions( array $actions ): array {
-		if ( Do4u_Connection::is_connected() && current_user_can( Do4u_Plugin::capability() ) ) {
+		if ( self::tools_open() && current_user_can( Do4u_Plugin::capability() ) ) {
 			$actions[ self::BULK ] = __( 'Create newsletter (do4u.eu)', 'do4u' );
 		}
 		return $actions;
@@ -86,11 +96,12 @@ final class Do4u_Lists {
 	 * @return array
 	 */
 	public static function post_row( $actions, $post ) {
-		if ( ! Do4u_Connection::is_connected() || ! in_array( $post->post_type, Do4u_Plugin::post_types(), true ) ) {
+		if ( ! self::tools_open() || ! in_array( $post->post_type, Do4u_Plugin::post_types(), true ) ) {
 			return $actions;
 		}
 		if ( 'publish' === $post->post_status && '' === $post->post_password && current_user_can( Do4u_Plugin::capability() ) ) {
-			$actions['do4u_newsletter'] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::newsletter_url( array( (int) $post->ID ) ) ), esc_html__( 'Create newsletter', 'do4u' ) );
+			// Same name as the bulk action, so it is clear that the link leads to do4u.eu.
+			$actions['do4u_newsletter'] = sprintf( '<a href="%1$s">%2$s</a>', esc_url( self::newsletter_url( array( (int) $post->ID ) ) ), esc_html__( 'Create newsletter (do4u.eu)', 'do4u' ) );
 		}
 		return $actions;
 	}
@@ -117,7 +128,7 @@ final class Do4u_Lists {
 	 * @return array
 	 */
 	public static function comment_row( $actions, $comment ) {
-		if ( Do4u_Connection::is_connected() && current_user_can( 'moderate_comments' ) && current_user_can( 'edit_comment', $comment->comment_ID ) && current_user_can( Do4u_Plugin::capability() ) ) {
+		if ( self::tools_open() && current_user_can( 'moderate_comments' ) && current_user_can( 'edit_comment', $comment->comment_ID ) && current_user_can( Do4u_Plugin::capability() ) ) {
 			$actions['do4u_check'] = self::open_link( 'moderate_comment', 'comment_check', (int) $comment->comment_ID, __( 'Check (do4u.eu)', 'do4u' ) );
 			$actions['do4u_reply'] = 'review' === $comment->comment_type
 				? self::open_link( 'review_reply', 'comment_review', (int) $comment->comment_ID, __( 'Reply suggestion (do4u.eu)', 'do4u' ) )
