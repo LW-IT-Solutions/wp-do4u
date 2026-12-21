@@ -54,7 +54,7 @@ The shop tools in detail:
 
 How a batch works and where the shop texts go: see the FAQ.
 
-The plugin adds nothing to the public part of your website: no scripts, no styles, no cookies for visitors. The only exception is the optional output of the own SEO fields on product pages, which is off by default. WooCommerce is not required; without it the shop tools do not appear. They work with the order tables of WooCommerce (HPOS) and the block checkout, which they do not touch.
+The plugin adds nothing to the public part of your website: no scripts, no styles, no cookies for visitors. The only exception is the optional output of the plugin's own SEO fields on product pages, which is off by default. WooCommerce is not required; without it the shop tools do not appear. They work with the order tables of WooCommerce (HPOS) and the block checkout, which they do not touch.
 
 The interface is in English and can be translated on translate.wordpress.org; the tools inside the iframe follow your WordPress user language in the 26 languages of do4u.eu, otherwise English.
 
@@ -95,7 +95,7 @@ Batches are shared by all shop managers of the site; the list of batches can sho
 = Where do the shop texts go? =
 
 * Description, short description and name through the WooCommerce product object, like a normal save.
-* SEO title and meta description into Yoast SEO, Rank Math, SEOPress or The SEO Framework if one of them is active. Otherwise into own fields of the product, which the plugin can use for the document title and the meta description tag of product pages (off by default).
+* SEO title and meta description into Yoast SEO, Rank Math, SEOPress or The SEO Framework if one of them is active. Otherwise into the plugin's own fields of the product, which the plugin can use for the document title and the meta description tag of product pages (off by default).
 * Alt texts into the alt text of the image in the media library.
 
 = What does a job cost? =
@@ -157,7 +157,7 @@ Product texts, SEO texts and texts from photos in 25 languages: English, German,
 * An HTML result can contain links. The plugin removes scripts, unsafe addresses and links that were neither in your text nor point to your own site (the link text stays); images from other sites are replaced by their alt text. Check every draft before you publish it. Shop results do not take over HTML from do4u.eu: the plugin builds paragraphs and lists itself; a web or mail address in a result stays plain text and is marked.
 * Changing the budget replaces the widget, because do4u.eu cannot edit one. Tools that are open must be opened again.
 * If the address of your site changes, the do4u.eu pages show a notice with "Connect again": the browser would otherwise refuse the writing tools.
-* Shop tools: variations get no own texts, the parent product does; category descriptions are not written; images must be reachable from the internet; WooCommerce 9.0 or newer.
+* Shop tools: variations get no texts of their own, the parent product does; category descriptions are not written; images must be reachable from the internet; WooCommerce 9.0 or newer.
 * Developers: the filter do4u_wp_capability sets the capability for the writing tools (default edit_posts), do4u_wp_post_types the post types that get the editor tools, do4u_shop_capability the capability for the shop tools (default manage_woocommerce), and do4u_shop_product_text changes the product facts that a shop batch sends to do4u.eu. With WP-CLI, `wp do4u batches` lists the stored batches of the shop tools (local data only).
 
 == Screenshots ==
@@ -178,7 +178,7 @@ do4u.eu terms of service: https://do4u.eu/en/legal/terms · privacy policy: http
 
 The plugin reads your content from the WordPress database. It sends no requests to your own website, neither itself nor through do4u.eu, except that the tools listed above as needing a public address are given the address you see in their form, that a newsletter is given the addresses of the chosen posts and of their featured images (do4u.eu may load these public pages and images, and an image may appear in the mail), and that do4u.eu loads the images of a shop batch from their public addresses.
 
-From your WordPress server to https://do4u.eu/api/v1/, always with your API key in the Authorization header and an own user agent, which does not contain the address of your site (alt text jobs also send an Idempotency-Key header, a hash that lets do4u.eu recognise a repeated click):
+From your WordPress server to https://do4u.eu/api/v1/, always with your API key in the Authorization header and the plugin's own user agent, which does not contain the address of your site (alt text jobs also send an Idempotency-Key header, a hash that lets do4u.eu recognise a repeated click):
 
 * When an administrator connects, changes the budget, or clicks "Connect again" after the address of the site changed: GET /balance and GET /widgets to check the account; POST /widgets with a name that contains the host name of your site, its address (origin), the budget, the setting that all tools are allowed, session mode, the confirmation that the widget is used behind a login, and the setting "do not store"; DELETE /widgets/{id} for a replaced widget.
 * When anyone opens a tool, and again when an open tool renews its session after 60 minutes: POST /widgets/session with the widget id, the name of the tool, the session length of 60 minutes and, as "subject", a pseudonym derived from your WordPress user id with the salts of your site (not the id itself), so that one user cannot see the results of another.
@@ -207,7 +207,7 @@ In WordPress, the plugin stores:
 * the id, address and budget of the site widget;
 * the list of tools for six hours, the balance and the budget use of the site for up to one hour (asked again after five minutes), a notice for one minute, and for two hours which user started an alt text job;
 * for drafts it created, a reference to the original post in the custom field _do4u_wp_source;
-* for the shop tools: their settings; the newest 50 batches (batches that are still running are kept beyond that) with the data sent, the suggestions, what was applied and the WordPress users who estimated and started them; for every product it changed a history of the last 20 changes with the old and new values and the user who applied them; a list of the last 200 changes of the site (time, user, product, fields); the own SEO title and meta description fields if no SEO plugin is active, the balance for five minutes, a notice for the next page view, and for each user who hides the WooCommerce notice of the plugin that choice.
+* for the shop tools: their settings; the newest 50 batches (batches that are still running are kept beyond that) with the data sent, the suggestions, what was applied and the WordPress users who estimated and started them; for every product it changed a history of the last 20 changes with the old and new values and the user who applied them; a list of the last 200 changes of the site (time, user, product, fields); the plugin's own SEO title and meta description fields if no SEO plugin is active, the balance for five minutes, a notice for the next page view, and for each user who hides the WooCommerce notice of the plugin that choice.
 
 Deleting the plugin revokes the widget at do4u.eu as far as it can be reached and removes all of this, on every site of a network. Drafts, product texts, names and alt texts you took over remain, as do values written into an SEO plugin.
 
@@ -232,7 +232,7 @@ Deleting the plugin revokes the widget at do4u.eu as far as it can be reached an
 * Shop: "Cancel" first asks for the state of the batch; a batch that is already done is imported, not cancelled, so no result is lost. A batch that do4u.eu no longer has shows a clear message.
 * Shop: the list of the newest 50 batches never drops a running batch, and an older finished batch is also removed at do4u.eu.
 * Shop: "Discard" checks the right to edit the product; the list of batches shows that batches are shared and can show only your own.
-* Shop: undo in an own dialog with the values it restores, history and suggestions as CSV files, word changes in the review, checks before "Get free estimate", progress for screen readers, "Try again" after an error, no checking while the tab is in the background.
+* Shop: undo in the plugin's own dialog with the values it restores, history and suggestions as CSV files, word changes in the review, checks before "Get free estimate", progress for screen readers, "Try again" after an error, no checking while the tab is in the background.
 * Shop: the WooCommerce notice can be hidden for good per user; WP-CLI command `wp do4u batches`.
 * Overview: balance and budget are asked at most every five minutes, with a "Refresh" button.
 * Tool dialogs show the price and a budget warning from stored values; the alt text dialog checks the image before you start.
@@ -273,7 +273,7 @@ Deleting the plugin revokes the widget at do4u.eu as far as it can be reached an
 * Sites that are not connected see three first steps and one button instead of a bare notice.
 * All tools: categories as buttons with counts, an icon and colour per category, price and "needs a public address" as badges, locked look for tools outside the plan, and an empty state with a way back.
 * Website checks: both groups as cards that say where the content comes from; the newsletter picker shows how many of its places are used and marks the main article.
-* Settings: status badge of the connection, units next to the budget fields, and "Disconnect" asks in an own dialog first.
+* Settings: status badge of the connection, units next to the budget fields, and "Disconnect" asks in the plugin's own dialog first.
 * Shop: state badges and progress bars in the list of batches, changed fields as chips in the history, empty states with a next step.
 
 = 1.1.0 =
@@ -293,7 +293,7 @@ Deleting the plugin revokes the widget at do4u.eu as far as it can be reached an
 * Removed: the old workbench with five tools and its stored previews. The API key is kept.
 
 = 0.2.0 =
-* First public version. API address https://do4u.eu/api/v1/, own user agent, readme.txt, uninstall also removes locks and notices.
+* First public version. API address https://do4u.eu/api/v1/, the plugin's own user agent, readme.txt, uninstall also removes locks and notices.
 
 = 0.1.0 =
 * Private preview for testing.
