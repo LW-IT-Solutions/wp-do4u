@@ -51,40 +51,28 @@ final class Do4u_Api {
 	/** Host of the service. */
 	const HOST = 'do4u.eu';
 
-	/** Default API address. */
+	/** Address of the API. It is fixed: no constant or filter can point the API key or the tools anywhere else. */
 	const BASE = 'https://' . self::HOST . '/api/v1/';
 
-	/**
-	 * Checks an API address. Only https addresses on do4u.eu or a subdomain with the path /api/v1 pass,
-	 * so a wrong constant in wp-config.php can never send the API key anywhere else.
-	 *
-	 * @param string $base Address.
-	 * @return string Normalized address with a trailing slash.
-	 * @throws Do4u_Error When the address is not allowed.
-	 */
-	public static function base_from( string $base ): string {
-		if ( ! preg_match( '#^https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*do4u\.eu)/api/v1/?$#iD', $base, $match ) ) {
-			throw new Do4u_Error( esc_html__( 'DO4U_API_BASE must be an https address on do4u.eu ending in /api/v1/.', 'do4u' ), 'bad_base' );
-		}
-		return 'https://' . strtolower( $match[1] ) . '/api/v1/';
-	}
+	/** Web address of the service (widget loader, links), without a trailing slash. */
+	const SITE = 'https://' . self::HOST;
 
 	/**
-	 * API address: the default, or the constant DO4U_API_BASE from wp-config.php.
+	 * API address.
 	 *
-	 * @return string
+	 * @return string Always BASE.
 	 */
 	public static function base(): string {
-		return self::base_from( defined( 'DO4U_API_BASE' ) ? (string) DO4U_API_BASE : self::BASE );
+		return self::BASE;
 	}
 
 	/**
-	 * Web address that belongs to the API address (for the widget loader and for links).
+	 * Web address of the service, for the widget loader and for links. It never changes and never throws.
 	 *
 	 * @return string Without a trailing slash.
 	 */
 	public static function site(): string {
-		return (string) preg_replace( '#/api/v1/$#', '', self::base() );
+		return self::SITE;
 	}
 
 	/**
@@ -130,7 +118,7 @@ final class Do4u_Api {
 			throw new Do4u_Error( esc_html__( 'No API key is saved yet.', 'do4u' ), 'no_key' );
 		}
 		$response = wp_remote_request(
-			self::base() . $path,
+			self::BASE . $path,
 			array(
 				'method'              => $method,
 				'timeout'             => $timeout,

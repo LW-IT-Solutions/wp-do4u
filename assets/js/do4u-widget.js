@@ -3,24 +3,26 @@
  *
  * Turns <div data-do4u-widget="w_..." data-tool="..." data-token="..." data-base="https://do4u.eu"> into the
  * iframe of the do4u.eu tool, adjusts its height and reports results as the event do4u:result on that element.
+ * The service address is fixed: an element with any other data-base loads nothing.
  * Messages are only accepted from that iframe and from the do4u.eu origin. Nothing is loaded from do4u.eu
  * before an element with data-do4u-widget is on the page (do4u-admin.js adds it when a tool is opened).
  */
 ( function () {
 	'use strict';
 
-	var BASE_PATTERN = /^https:\/\/[a-z0-9.-]+$/;
+	/* The only origin the tools are loaded from and messages are accepted from. */
+	var ORIGIN = 'https://do4u.eu';
 
 	/** Builds the iframe for one element. */
 	function build( element ) {
 		if ( element.dataset.do4uReady ) {
 			return;
 		}
-		// The address of the do4u.eu service comes from the plugin (Do4u_Api::site()); without it nothing is loaded.
-		var base = element.dataset.base || '';
-		if ( ! BASE_PATTERN.test( base ) ) {
+		// The plugin passes the service address (Do4u_Api::site()); anything but the fixed origin loads nothing.
+		if ( ORIGIN !== ( element.dataset.base || '' ) ) {
 			return;
 		}
+		var base = ORIGIN;
 		var widgetId = element.getAttribute( 'data-do4u-widget' );
 		var tool = element.dataset.tool || '';
 		var token = element.dataset.token || '';

@@ -8,8 +8,9 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Stores each batch in an own option (not autoloaded) and keeps an index of the newest 50.
- * States: estimated, running, imported, failed, cancelled, unknown.
+ * Stores each batch in an own option (not autoloaded) and keeps an index of the newest 50; batches that are starting,
+ * running or not confirmed stay in it until they are finished or deleted.
+ * States: estimated, starting, running, imported, failed, unknown.
  */
 final class Do4u_Shop_Batches {
 
@@ -133,11 +134,33 @@ final class Do4u_Shop_Batches {
 		self::save( $b );
 		$ids = self::ids();
 		array_unshift( $ids, $b['id'] );
-		foreach ( array_slice( $ids, self::KEEP ) as $old ) {
-			delete_option( self::PREFIX . $old );
-		}
-		update_option( self::INDEX, array_slice( $ids, 0, self::KEEP ), false );
+		update_option( self::INDEX, $ids, false );
+		self::prune( $ids );
 		return $b;
+	}
+
+	/**
+	 * Keeps the newest batches. Older ones are removed here (with lock and index entry); a batch that is starting, running
+	 * or whose start is not confirmed is never removed, so no paid result is lost. For a finished batch whose results are
+	 * still stored at do4u.eu, the plugin asks do4u.eu to delete them; an error there is ignored.
+	 *
+	 * @param string[] $ids Ids, newest first.
+	 */
+	private static function prune( array $ids ) {
+		foreach ( array_slice( $ids, self::KEEP ) as $old ) {
+			$o = self::get( $old );
+			if ( $o && in_array( $o['status'] ?? '', array( 'starting', 'running', 'unknown' ), true ) ) {
+				continue;
+			}
+			if ( $o && '' !== (string) ( $o['remote'] ?? '' ) && empty( $o['remote_deleted'] ) && in_array( $o['status'] ?? '', array( 'imported', 'failed' ), true ) ) {
+				try {
+					Do4u_Shop_Api::request( 'DELETE', 'batches/' . $o['remote'], null, 10 );
+				} catch ( Do4u_Error $e ) {
+					unset( $e ); // The results expire at do4u.eu after their storage period anyway.
+				}
+			}
+			self::forget( $old );
+		}
 	}
 
 	/**
@@ -275,39 +298,58 @@ final class Do4u_Shop_Batches {
 		}
 		self::lock( $id );
 		try {
-			$b = self::get( $id );
-			if ( ! $b || 'running' !== $b['status'] ) {
-				return $b ? $b : array();
-			}
-			try {
-				$answer = Do4u_Shop_Api::request( 'GET', 'batches/' . $b['remote'] );
-			} catch ( Do4u_Error $e ) {
-				if ( 404 === $e->status ) {
-					$b['status']  = 'failed';
-					$b['message'] = __( 'do4u.eu no longer has this batch. Results are deleted there after their storage period.', 'do4u' );
-					self::save( $b );
-				}
-				throw $e;
-			}
-			$b['remote_status'] = self::remote_state( $answer );
-			$b['credits']       = $b['remote_status']['credits'];
-			if ( in_array( $b['remote_status']['status'], array( 'done', 'cancelled' ), true ) ) {
-				$csv = (string) Do4u_Shop_Api::request( 'GET', 'batches/' . $b['remote'] . '/result.csv', null, 60, null, true );
-				$b   = self::import( $b, $csv );
-				if ( 'imported' === $b['status'] && Do4u_Shop_Settings::get( 'delete_remote' ) ) {
-					try {
-						Do4u_Shop_Api::request( 'DELETE', 'batches/' . $b['remote'] );
-						$b['remote_deleted'] = time();
-					} catch ( Do4u_Error $e ) {
-						$b['remote_deleted'] = 0;
-					}
-				}
-			}
-			self::save( $b );
-			return $b;
+			return self::pull( $id );
 		} finally {
 			self::unlock( $id );
 		}
+	}
+
+	/**
+	 * The work of refresh(); the caller holds the lock. When do4u.eu no longer has the batch (HTTP 404), the batch is
+	 * marked as failed with an explanation instead of throwing, so the page can show what happened.
+	 *
+	 * @param string $id Id.
+	 * @return array Batch (empty when it was removed meanwhile).
+	 * @throws Do4u_Error On other errors of do4u.eu (the batch stays "running" and can be asked again).
+	 */
+	private static function pull( $id ) {
+		$b = self::get( $id );
+		if ( ! $b || 'running' !== $b['status'] ) {
+			return $b ? $b : array();
+		}
+		try {
+			$answer             = Do4u_Shop_Api::request( 'GET', 'batches/' . $b['remote'] );
+			$b['remote_status'] = self::remote_state( $answer );
+			$b['credits']       = $b['remote_status']['credits'];
+			$csv                = null;
+			if ( in_array( $b['remote_status']['status'], array( 'done', 'cancelled' ), true ) ) {
+				$csv = (string) Do4u_Shop_Api::request( 'GET', 'batches/' . $b['remote'] . '/result.csv', null, 60, null, true );
+			}
+		} catch ( Do4u_Error $e ) {
+			if ( 404 !== $e->status ) {
+				throw $e;
+			}
+			$b['status']         = 'failed';
+			$b['remote_deleted'] = time();
+			$b['message']        = empty( $b['cancelled_at'] )
+				? __( 'do4u.eu no longer has this batch. Results are deleted there after their storage period.', 'do4u' )
+				: __( 'The batch was cancelled, but do4u.eu no longer has its results, so nothing could be imported. Entries that were not done before the cancellation cost nothing; your do4u.eu account shows the credits used.', 'do4u' );
+			self::save( $b );
+			return $b;
+		}
+		if ( null !== $csv ) {
+			$b = self::import( $b, $csv );
+			if ( 'imported' === $b['status'] && Do4u_Shop_Settings::get( 'delete_remote' ) ) {
+				try {
+					Do4u_Shop_Api::request( 'DELETE', 'batches/' . $b['remote'] );
+					$b['remote_deleted'] = time();
+				} catch ( Do4u_Error $e ) {
+					$b['remote_deleted'] = 0;
+				}
+			}
+		}
+		self::save( $b );
+		return $b;
 	}
 
 	/**
@@ -429,44 +471,86 @@ final class Do4u_Shop_Batches {
 	}
 
 	/**
-	 * Cancels a running batch at do4u.eu (rows not yet done cost nothing) or deletes a finished one there and here.
+	 * Cancels a running batch at do4u.eu (rows not yet done cost nothing), or with $forget deletes a batch here and its
+	 * results at do4u.eu.
+	 *
+	 * do4u.eu answers DELETE on a running batch with a cancellation, but on a finished batch it deletes the results. So the
+	 * plugin first asks for the state and imports the results if the batch has finished meanwhile; only a batch that is still
+	 * running gets the DELETE as a cancellation. If the state cannot be asked, nothing is sent.
 	 *
 	 * @param string $id     Id.
-	 * @param bool   $forget Also remove it from the list here.
-	 * @return array|null Batch, or null when it was removed.
-	 * @throws Do4u_Error On errors of do4u.eu.
+	 * @param bool   $forget Also remove it from the list here (and its results at do4u.eu).
+	 * @return array|null Batch, or null when it was removed. A batch that had finished before it could be cancelled comes
+	 *                    back as "imported" without "cancelled_at".
+	 * @throws Do4u_Error On errors of do4u.eu or when another request works on the batch.
 	 */
 	public static function cancel( $id, $forget = false ) {
 		$b = self::get( $id );
 		if ( ! $b ) {
 			return null;
 		}
-		$running = 'running' === $b['status'];
-		if ( '' !== $b['remote'] && empty( $b['remote_deleted'] ) && in_array( $b['status'], array( 'running', 'imported', 'failed' ), true ) ) {
+		if ( 'running' === $b['status'] ) {
+			self::lock( $id );
 			try {
-				// On a running batch DELETE cancels it (rows not yet done cost nothing); on a finished one it deletes the results.
-				Do4u_Shop_Api::request( 'DELETE', 'batches/' . $b['remote'] );
-				if ( ! $running || $forget ) {
-					$b['remote_deleted'] = time();
+				$b = self::pull( $id );
+				if ( 'running' === ( $b['status'] ?? '' ) ) {
+					$b = self::abort( $b );
 				}
-			} catch ( Do4u_Error $e ) {
-				if ( 404 !== $e->status ) {
-					throw $e;
-				}
-				$b['remote_deleted'] = time();
-				$running             = false;
+			} finally {
+				self::unlock( $id );
+			}
+			if ( ! $b ) {
+				return null;
 			}
 		}
 		if ( $forget ) {
+			if ( '' !== (string) $b['remote'] && empty( $b['remote_deleted'] ) && in_array( $b['status'], array( 'running', 'imported', 'failed' ), true ) ) {
+				try {
+					// The user deletes the batch: its results at do4u.eu go as well.
+					Do4u_Shop_Api::request( 'DELETE', 'batches/' . $b['remote'] );
+				} catch ( Do4u_Error $e ) {
+					if ( 404 !== $e->status ) {
+						throw $e;
+					}
+				}
+			}
 			self::forget( $id );
 			return null;
 		}
-		self::save( $b );
-		if ( $running ) {
-			// Results of rows that were done before the cancellation stay available and are imported now.
-			return self::refresh( $id, true );
-		}
 		return $b;
+	}
+
+	/**
+	 * Sends the cancellation of a batch that is still running and imports the rows that were done before it. The caller
+	 * holds the lock.
+	 *
+	 * @param array $b Batch in the state "running".
+	 * @return array Batch.
+	 * @throws Do4u_Error When do4u.eu refuses the cancellation.
+	 */
+	private static function abort( array $b ) {
+		try {
+			Do4u_Shop_Api::request( 'DELETE', 'batches/' . $b['remote'] );
+		} catch ( Do4u_Error $e ) {
+			if ( 404 !== $e->status ) {
+				throw $e;
+			}
+			$b['status']         = 'failed';
+			$b['remote_deleted'] = time();
+			$b['message']        = __( 'do4u.eu no longer has this batch. Results are deleted there after their storage period.', 'do4u' );
+			self::save( $b );
+			return $b;
+		}
+		$b['cancelled_at'] = time();
+		self::save( $b );
+		try {
+			// Results of rows that were done before the cancellation stay available and are imported now.
+			$b = self::pull( $b['id'] );
+		} catch ( Do4u_Error $e ) {
+			// The cancellation went through; the batch stays "running" here and its results are fetched on the next check.
+			$b = self::get( $b['id'] );
+		}
+		return $b ? $b : array();
 	}
 
 	/**

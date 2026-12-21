@@ -21,6 +21,8 @@ final class Do4u_Admin {
 		add_action( 'admin_post_do4u_wp_connect', array( self::class, 'handle_connect' ) );
 		add_action( 'admin_post_do4u_wp_budget', array( self::class, 'handle_budget' ) );
 		add_action( 'admin_post_do4u_wp_disconnect', array( self::class, 'handle_disconnect' ) );
+		add_action( 'admin_post_do4u_wp_reconnect', array( self::class, 'handle_reconnect' ) );
+		add_action( 'admin_post_do4u_wp_refresh', array( self::class, 'handle_refresh' ) );
 	}
 
 	/** Adds the main menu and the website checks below Tools. */
@@ -131,6 +133,14 @@ final class Do4u_Admin {
 				'pickFull'      => __( 'A newsletter can hold %d articles. Remove one first.', 'do4u' ),
 				'pickEmpty'     => __( 'Choose at least one post or page first.', 'do4u' ),
 				'pickFilled'    => __( 'The form below is filled in. Check it and start it yourself.', 'do4u' ),
+				'retry'         => __( 'Try again', 'do4u' ),
+				'price'         => __( 'Price:', 'do4u' ),
+				/* translators: 1: file type such as JPEG, 2: file size such as 1.2 MB */
+				'jobFile'       => __( 'File sent on start: %1$s, %2$s.', 'do4u' ),
+				'jobResized'    => __( 'The original does not fit the limits of do4u.eu, so a smaller size of the same image is sent.', 'do4u' ),
+				'jobPaused'     => __( 'Checking paused while this tab is in the background. It goes on when you come back.', 'do4u' ),
+				'jobStuck'      => __( 'do4u.eu could not be asked for the result. Your job keeps running there.', 'do4u' ),
+				'noDialog'      => __( 'This browser cannot show the confirmation. Please use a current browser to do this.', 'do4u' ),
 			),
 		);
 	}
@@ -211,6 +221,32 @@ final class Do4u_Admin {
 			self::notify( $error->plain(), 'error' );
 		}
 		self::back();
+	}
+
+	/** Connects the site again for its new address (button on the do4u.eu pages after the address changed). */
+	public static function handle_reconnect(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'do4u' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'do4u_wp_reconnect' );
+		try {
+			Do4u_Connection::reconnect();
+			self::notify( __( 'Connected again for the new address of this site. The tools are ready.', 'do4u' ) );
+		} catch ( Do4u_Error $error ) {
+			self::notify( $error->plain(), 'error' );
+		}
+		self::back();
+	}
+
+	/** Forgets the stored balance and budget, so that the overview asks do4u.eu once now (button "Refresh"). */
+	public static function handle_refresh(): void {
+		if ( ! current_user_can( Do4u_Plugin::capability() ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'do4u' ), '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'do4u_wp_refresh' );
+		Do4u_Connection::forget_cache();
+		wp_safe_redirect( admin_url( 'admin.php?page=do4u' ) );
+		exit;
 	}
 
 	/** Revokes the widget and removes the key. */

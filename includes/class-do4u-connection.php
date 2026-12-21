@@ -22,6 +22,12 @@ final class Do4u_Connection {
 	const BUDGET_MONTH = 1000;
 	const SESSION_TTL  = 60;
 
+	/** Last answers of GET /balance and GET /widgets/{id}; the uninstaller removes it by this name. */
+	const CACHE = 'do4u_wp_balance';
+
+	/** How long a stored answer is shown before do4u.eu is asked again. */
+	const CACHE_TTL = 5 * MINUTE_IN_SECONDS;
+
 	/**
 	 * Origin of wp-admin. The iframe sits on the admin pages, so this is what the browser compares
 	 * with frame-ancestors; the public address can differ.
@@ -210,6 +216,7 @@ final class Do4u_Connection {
 	 */
 	private static function store( array $widget ): void {
 		update_option( self::OPTION, $widget, false );
+		self::forget_cache();
 	}
 
 	/**
@@ -262,7 +269,40 @@ final class Do4u_Connection {
 		delete_option( self::OPTION );
 		Do4u_Secret::clear();
 		Do4u_Catalog::forget();
+		self::forget_cache();
 		return $revoked;
+	}
+
+	/**
+	 * Connects the site again after its address changed: a widget for the new address replaces the old one, with the
+	 * same budget. The same requests as "Save key and connect again" plus the DELETE of the replaced widget.
+	 *
+	 * @throws Do4u_Error When the address is not usable or do4u.eu refuses.
+	 */
+	public static function reconnect(): void {
+		$problem = self::origin_problem();
+		if ( '' !== $problem ) {
+			throw new Do4u_Error( esc_html( $problem ), 'origin' );
+		}
+		if ( ! Do4u_Secret::has() ) {
+			throw new Do4u_Error( esc_html__( 'Please enter your API key.', 'do4u' ), 'no_key' );
+		}
+		$widget = self::widget();
+		$old    = self::widget_id();
+		$day    = (int) ( $widget['budget_day'] ?? self::BUDGET_DAY );
+		$month  = (int) ( $widget['budget_month'] ?? self::BUDGET_MONTH );
+		if ( self::adopt_existing_widget() ) {
+			if ( '' !== $old && $old !== self::widget_id() ) {
+				try {
+					Do4u_Api::request( 'DELETE', 'widgets/' . $old );
+				} catch ( Do4u_Error $error ) {
+					unset( $error ); // A leftover widget has no token anywhere and can be removed in the account.
+				}
+			}
+		} else {
+			self::change_budget( max( 1, $day ), max( 1, $month ) );
+		}
+		Do4u_Catalog::forget();
 	}
 
 	/**
@@ -312,20 +352,132 @@ final class Do4u_Connection {
 	}
 
 	/**
-	 * Balance of the account.
+	 * Balance of the account: the stored answer if it is younger than five minutes, otherwise GET /balance.
 	 *
+	 * @param bool $fresh Ask do4u.eu even if a stored answer is young enough (button "Refresh").
 	 * @return array Keys credits, free, paid, free_until, paid_valid_until.
+	 * @throws Do4u_Error When nothing young enough is stored and do4u.eu cannot be asked.
 	 */
-	public static function balance(): array {
-		return Do4u_Api::request( 'GET', 'balance', null, 8 );
+	public static function balance( bool $fresh = false ): array {
+		$cache = self::cache();
+		if ( ! $fresh && is_array( $cache['balance'] ?? null ) && time() - (int) ( $cache['balance_at'] ?? 0 ) < self::CACHE_TTL ) {
+			return $cache['balance'];
+		}
+		$answer = Do4u_Api::request( 'GET', 'balance', null, 8 );
+		$clean  = array();
+		foreach ( array( 'credits', 'free', 'paid' ) as $key ) {
+			$clean[ $key ] = (int) ( $answer[ $key ] ?? 0 );
+		}
+		foreach ( array( 'free_until', 'paid_valid_until' ) as $key ) {
+			if ( isset( $answer[ $key ] ) && is_string( $answer[ $key ] ) ) {
+				$clean[ $key ] = sanitize_text_field( $answer[ $key ] );
+			}
+		}
+		$cache               = self::cache();
+		$cache['balance']    = $clean;
+		$cache['balance_at'] = time();
+		self::save_cache( $cache );
+		return $clean;
 	}
 
 	/**
-	 * Budget and use of the site widget.
+	 * Budget and use of the site widget: the stored answer if it is younger than five minutes, otherwise GET /widgets/{id}.
 	 *
-	 * @return array Answer of GET /widgets/{id}.
+	 * @param bool $fresh Ask do4u.eu even if a stored answer is young enough.
+	 * @return array Keys budget_day, budget_month and usage (tag, monat).
+	 * @throws Do4u_Error When nothing young enough is stored and do4u.eu cannot be asked.
 	 */
-	public static function usage(): array {
-		return Do4u_Api::request( 'GET', 'widgets/' . self::widget_id(), null, 8 );
+	public static function usage( bool $fresh = false ): array {
+		$cache = self::cache();
+		$id    = self::widget_id();
+		if ( ! $fresh && is_array( $cache['usage'] ?? null ) && ( $cache['usage_widget'] ?? '' ) === $id && time() - (int) ( $cache['usage_at'] ?? 0 ) < self::CACHE_TTL ) {
+			return $cache['usage'];
+		}
+		$answer = Do4u_Api::request( 'GET', 'widgets/' . $id, null, 8 );
+		$clean  = array(
+			'budget_day'   => (int) ( $answer['budget_day'] ?? 0 ),
+			'budget_month' => (int) ( $answer['budget_month'] ?? 0 ),
+			'usage'        => array(
+				'tag'   => (int) ( $answer['usage']['tag'] ?? 0 ),
+				'monat' => (int) ( $answer['usage']['monat'] ?? 0 ),
+			),
+		);
+		$cache                 = self::cache();
+		$cache['usage']        = $clean;
+		$cache['usage_at']     = time();
+		$cache['usage_widget'] = $id;
+		self::save_cache( $cache );
+		return $clean;
+	}
+
+	/**
+	 * Time of the older of the two stored answers, for "as of" on the overview.
+	 *
+	 * @return int Unix time, 0 when nothing is stored.
+	 */
+	public static function cached_at(): int {
+		$cache = self::cache();
+		$times = array_filter( array( (int) ( $cache['balance_at'] ?? 0 ), (int) ( $cache['usage_at'] ?? 0 ) ) );
+		return $times ? min( $times ) : 0;
+	}
+
+	/** Forgets the stored answers, for instance after a change of the widget or the button "Refresh". */
+	public static function forget_cache(): void {
+		delete_transient( self::CACHE );
+	}
+
+	/**
+	 * @return array Stored answers.
+	 */
+	private static function cache(): array {
+		$cache = get_transient( self::CACHE );
+		return is_array( $cache ) ? $cache : array();
+	}
+
+	/**
+	 * @param array $cache Stored answers.
+	 */
+	private static function save_cache( array $cache ): void {
+		// Kept a little longer than CACHE_TTL, so that a warning before opening a tool can still use the last numbers.
+		set_transient( self::CACHE, $cache, HOUR_IN_SECONDS );
+	}
+
+	/**
+	 * Warning before a tool opens, only from the stored answers of the last hour: opening a tool asks do4u.eu nothing
+	 * about the budget. Empty when nothing is stored or nothing is close to a limit.
+	 *
+	 * @param int|null $price Fixed price of the tool in credits, null if not known.
+	 * @return string
+	 */
+	public static function budget_warning( ?int $price = null ): string {
+		if ( 0 === $price ) {
+			return ''; // A free tool needs neither credits nor budget.
+		}
+		$cache = self::cache();
+		$usage = is_array( $cache['usage'] ?? null ) && ( $cache['usage_widget'] ?? '' ) === self::widget_id() && time() - (int) ( $cache['usage_at'] ?? 0 ) < HOUR_IN_SECONDS ? $cache['usage'] : null;
+		$money = is_array( $cache['balance'] ?? null ) && time() - (int) ( $cache['balance_at'] ?? 0 ) < HOUR_IN_SECONDS ? $cache['balance'] : null;
+		$need  = max( 1, (int) $price );
+		if ( null !== $money && (int) ( $money['credits'] ?? 0 ) < $need ) {
+			return sprintf(
+				/* translators: %s: number of credits */
+				__( 'At the last check your do4u.eu account had %s credits. A job may be refused.', 'do4u' ),
+				number_format_i18n( (int) ( $money['credits'] ?? 0 ) )
+			);
+		}
+		if ( null === $usage ) {
+			return '';
+		}
+		foreach ( array(
+			/* translators: 1: credits used, 2: budget */
+			'tag'   => array( (int) $usage['budget_day'], __( 'At the last check %1$s of %2$s credits of today\'s budget of this site were used. do4u.eu stops new jobs when the budget is reached.', 'do4u' ) ),
+			/* translators: 1: credits used, 2: budget */
+			'monat' => array( (int) $usage['budget_month'], __( 'At the last check %1$s of %2$s credits of this month\'s budget of this site were used. do4u.eu stops new jobs when the budget is reached.', 'do4u' ) ),
+		) as $key => [ $limit, $text ] ) {
+			$used = (int) ( $usage['usage'][ $key ] ?? 0 );
+			if ( $limit > 0 && ( $used + $need > $limit || $used >= 0.9 * $limit ) ) {
+				return sprintf( $text, number_format_i18n( $used ), number_format_i18n( $limit ) );
+			}
+		}
+		return '';
 	}
 }

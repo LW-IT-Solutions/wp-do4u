@@ -119,7 +119,9 @@ h2 .do4u-shop-badge, .do4u-shop-field-head .do4u-shop-meta, h3 .do4u-shop-meta {
 .do4u-shop-overview ol { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; list-style: none; }
 .do4u-shop-overview li { margin: 0; }
 .do4u-shop-ov { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 4px 10px; border: 1px solid #c3c4c7; border-radius: 999px; background: #fff; color: #1d2327; font-size: 12px; text-decoration: none; }
-.do4u-shop-ov:hover, .do4u-shop-ov:focus { border-color: var(--wp-admin-theme-color, #2271b1); color: #1d2327; box-shadow: 0 0 0 1px var(--wp-admin-theme-color, #2271b1); outline: none; }
+.do4u-shop-ov:hover { border-color: var(--wp-admin-theme-color, #2271b1); color: #1d2327; box-shadow: 0 0 0 1px var(--wp-admin-theme-color, #2271b1); }
+.do4u-shop-ov:focus { color: #1d2327; }
+.do4u-shop-ov:focus-visible { outline: 2px solid var(--wp-admin-theme-color, #2271b1); outline-offset: 2px; box-shadow: none; }
 .do4u-shop-ov-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8c8f94; }
 .do4u-shop-ov-name { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .do4u-shop-ov-state { flex: none; color: #50575e; }
@@ -175,4 +177,39 @@ h2 .do4u-shop-badge, .do4u-shop-field-head .do4u-shop-meta, h3 .do4u-shop-meta {
 .do4u-shop-variants label input[type="radio"] { position: absolute; left: 8px; top: 8px; margin: 0; }
 @media (max-width: 782px) {
 	.do4u-shop-variants label { padding-left: 44px; }
+}
+
+/* 1.4.0: visible focus rings, batch filter, downloads, undo preview, progress errors, word changes. */
+.do4u-shop-tool:has(input:focus-visible) { outline: 2px solid var(--wp-admin-theme-color, #2271b1); outline-offset: 2px; }
+.do4u-shop a:focus-visible, .do4u-shop button:focus-visible, .do4u-shop summary:focus-visible, .do4u-shop-dialog button:focus-visible { outline: 2px solid var(--wp-admin-theme-color, #2271b1); outline-offset: 2px; box-shadow: none; }
+.do4u-shop-item:target { outline: 2px solid transparent; } /* becomes visible in high-contrast mode, where box-shadow is removed */
+.do4u-shop-show { float: none; margin: 4px 0 8px; }
+.do4u-shop-show .current { font-weight: 600; }
+.do4u-shop .button .dashicons { font-size: 16px; width: 16px; height: 16px; vertical-align: text-bottom; line-height: 1; }
+.do4u-shop-batch-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.do4u-shop-history-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; max-width: 1200px; }
+.do4u-shop-history-head .description { flex: 1 1 320px; margin: 0; }
+.do4u-shop-undo-preview[hidden] { display: none; }
+.do4u-shop-dialog.has-preview { max-width: min(560px, calc(100vw - 32px)); }
+.do4u-shop-dialog-preview { max-height: 50vh; overflow: auto; margin: 0 0 16px; }
+.do4u-shop-dialog-preview dl { margin: 0; }
+.do4u-shop-dialog-preview dt { font-weight: 600; margin-top: 10px; }
+.do4u-shop-dialog-preview dt:first-child { margin-top: 0; }
+.do4u-shop-dialog-preview dd { margin: 4px 0 0; padding: 6px 8px; background: #f6f7f7; border-radius: 3px; overflow-wrap: anywhere; }
+.do4u-shop-dialog-preview dd.do4u-shop-undo-now { background: none; border: 1px dashed #c3c4c7; color: #50575e; }
+.do4u-shop-poll-error { margin: 8px 0; padding: 6px 10px; border-left: 4px solid #d63638; background: #fcf0f1; }
+.do4u-shop-poll-error[hidden] { display: none; }
+.do4u-shop-progress-text:focus { outline: none; }
+.do4u-shop-form-error { margin: 8px 0; }
+.do4u-shop-diff { margin: 6px 0 0; }
+.do4u-shop-diff summary { cursor: pointer; color: #2271b1; font-size: 12px; }
+.do4u-shop-diff-body { margin: 6px 0 0; padding: 8px 10px; background: #f6f7f7; border-radius: 3px; line-height: 1.7; overflow-wrap: anywhere; }
+.do4u-shop-diff ins { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; background: #edfaef; color: #00450c; }
+.do4u-shop-diff del { text-decoration: line-through; background: #fcf0f1; color: #8a2424; }
+
+/* Bars and dots keep a border in high-contrast mode, where background colours are removed. */
+@media (forced-colors: active) {
+	.do4u-shop-mini, .do4u-shop-cover-bar, .do4u-shop-ov-dot, .do4u-shop-cover-legend span { border: 1px solid CanvasText; }
+	.do4u-shop-mini span { background: Highlight; forced-color-adjust: none; }
+	.do4u-shop-cover-bar, .do4u-shop-cover-legend span, .do4u-shop-ov-dot { forced-color-adjust: none; }
 }

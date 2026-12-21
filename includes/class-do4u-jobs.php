@@ -83,6 +83,30 @@ final class Do4u_Jobs {
 	}
 
 	/**
+	 * What would be sent for an image, checked before the start button is offered: no request, only local files.
+	 *
+	 * @param int $id Attachment id; the caller checked the rights.
+	 * @return array Keys ok (bool), and either type and size (text for the user) or message.
+	 */
+	public static function check_image( int $id ): array {
+		try {
+			$path = self::image_path( $id );
+		} catch ( Do4u_Error $error ) {
+			return array(
+				'ok'      => false,
+				'message' => $error->plain(),
+			);
+		}
+		$type = wp_check_filetype( $path );
+		return array(
+			'ok'      => true,
+			'type'    => strtoupper( (string) $type['ext'] ),
+			'size'    => size_format( (int) filesize( $path ), 1 ),
+			'resized' => wp_basename( $path ) !== wp_basename( (string) get_attached_file( $id ) ),
+		);
+	}
+
+	/**
 	 * Picks the file to send: the original if do4u.eu takes it, otherwise the largest smaller size that fits.
 	 *
 	 * @param int $id Attachment id.
@@ -101,17 +125,31 @@ final class Do4u_Jobs {
 				$list[] = path_join( dirname( $main ), wp_basename( (string) ( $size['file'] ?? '' ) ) );
 			}
 		}
+		$local = false;
+		$typed = false;
 		foreach ( $list as $file ) {
 			$real = realpath( $file );
 			if ( false === $real || false === $base || ! str_starts_with( $real, $base . DIRECTORY_SEPARATOR ) || ! is_file( $real ) ) {
 				continue;
 			}
-			$type = wp_check_filetype( $real );
-			if ( in_array( $type['type'], self::TYPES, true ) && filesize( $real ) <= self::MAX_BYTES ) {
+			$local = true;
+			$type  = wp_check_filetype( $real );
+			if ( ! in_array( $type['type'], self::TYPES, true ) ) {
+				continue;
+			}
+			$typed = true;
+			if ( filesize( $real ) <= self::MAX_BYTES ) {
 				return $real;
 			}
 		}
-		throw new Do4u_Error( esc_html__( 'No file of this image can be sent: it must be a JPEG, PNG, WebP or GIF of at most 5 MB, stored on this server.', 'do4u' ), 'no_file', 400 );
+		// The reason, so that the dialog can say it before anyone clicks start.
+		if ( ! $local ) {
+			throw new Do4u_Error( esc_html__( 'The image file is not stored in the uploads folder of this server (for example media kept in the cloud), so it cannot be sent.', 'do4u' ), 'no_file', 400 );
+		}
+		if ( ! $typed ) {
+			throw new Do4u_Error( esc_html__( 'do4u.eu takes JPEG, PNG, WebP or GIF images. This image has another file type.', 'do4u' ), 'no_file', 400 );
+		}
+		throw new Do4u_Error( esc_html__( 'The image and all its smaller sizes are larger than 5 MB, the limit of do4u.eu.', 'do4u' ), 'no_file', 400 );
 	}
 
 	/**
@@ -123,7 +161,9 @@ final class Do4u_Jobs {
 	 * @throws Do4u_Error  When do4u.eu cannot be asked.
 	 */
 	public static function status( string $job ): array {
-		if ( ! preg_match( '/^[0-9a-f]{32}$/D', $job ) || (int) get_transient( self::OWNER . $job ) !== get_current_user_id() ) {
+		// Without the note (expired, or never started here) nobody may read the job, also not a request without a user.
+		$owner = preg_match( '/^[0-9a-f]{32}$/D', $job ) ? get_transient( self::OWNER . $job ) : false;
+		if ( false === $owner || get_current_user_id() <= 0 || (int) $owner !== get_current_user_id() ) {
 			throw new Do4u_Denied( esc_html__( 'This job does not belong to you.', 'do4u' ), 'forbidden', 403 );
 		}
 		$answer = Do4u_Api::request( 'GET', 'jobs/' . $job );
@@ -141,9 +181,13 @@ final class Do4u_Jobs {
 			return array( 'status' => $status );
 		}
 		delete_transient( self::OWNER . $job );
+		// Only a failed or cancelled job, or an answer that says so, is known to have cost nothing.
+		$free = in_array( $status, array( 'failed', 'cancelled' ), true ) || ( isset( $answer['credits'] ) && 0 === (int) $answer['credits'] );
 		return array(
 			'status'  => 'failed',
-			'message' => __( 'The job could not be completed. It cost no credits.', 'do4u' ),
+			'message' => $free
+				? __( 'The job could not be completed. It cost no credits.', 'do4u' )
+				: __( 'The job could not be completed. Your do4u.eu account shows whether credits were used.', 'do4u' ),
 		);
 	}
 }

@@ -29,7 +29,9 @@
 
 .do4u-status { margin: 8px 0; max-width: 72ch; }
 .do4u-notice { margin: 8px 0; padding: 8px 12px; background: #fcf9e8; border-left: 4px solid #dba617; max-width: 72ch; }
+/* An error is said in words and marked with an icon, not only with the colour. */
 .do4u-error { color: #b32d2e; font-weight: 600; }
+.do4u-error::before { content: "\f534"; content: "\f534" / ""; display: inline-block; margin-right: 4px; font: normal 16px/1 dashicons; vertical-align: -3px; }
 .do4u-widget { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 8px; }
 .do4u-widget iframe { display: block; width: 100%; max-width: 100%; }
 
@@ -131,7 +133,7 @@
 .do4u-places li { margin: 0; }
 .do4u-places a { display: grid; grid-template-columns: 28px 1fr; grid-template-rows: auto 1fr; align-content: start; column-gap: 10px; height: 100%; box-sizing: border-box; padding: 12px 14px; color: #1d2327; background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; text-decoration: none; }
 .do4u-places a:hover { border-color: var(--do4u-accent); }
-.do4u-places a:focus { box-shadow: 0 0 0 2px var(--do4u-accent); outline: 2px solid transparent; }
+.do4u-places a:focus-visible { box-shadow: 0 0 0 2px var(--do4u-accent); outline: 2px solid transparent; }
 .do4u-places .dashicons { grid-row: 1 / span 2; width: 28px; height: 28px; font-size: 24px; color: var(--do4u-accent); }
 .do4u-places strong { color: var(--do4u-accent); }
 .do4u-places .do4u-meta { margin-top: 2px; }
@@ -148,7 +150,7 @@
 .do4u-cats ul { gap: 8px; }
 .do4u-cats a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; color: #2c3338; background: #fff; border: 1px solid #c3c4c7; border-radius: 999px; text-decoration: none; }
 .do4u-cats a:hover { border-color: var(--do4u-accent); color: var(--do4u-accent); }
-.do4u-cats a:focus { box-shadow: 0 0 0 2px var(--do4u-accent); outline: 2px solid transparent; }
+.do4u-cats a:focus-visible { box-shadow: 0 0 0 2px var(--do4u-accent); outline: 2px solid transparent; }
 .do4u-cats a .dashicons { width: 16px; height: 16px; font-size: 16px; }
 .do4u-cats a[aria-current="true"] { color: #fff; background: var(--do4u-accent); border-color: var(--do4u-accent); }
 .do4u-count { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; color: #3c434a; background: #f0f0f1; }
@@ -315,3 +317,30 @@
 	.do4u-cats::after { right: 0; background: linear-gradient(270deg, #f0f0f1, rgba(240, 240, 241, 0)); }
 	.do4u-cats.has-more-left::before, .do4u-cats.has-more-right::after { opacity: 1; }
 }
+
+/* ---- 1.4.0: try again, as-of line, moved site, image check, keyboard focus -------------------------------------- */
+
+.do4u-retry { margin: 0 0 8px; }
+.do4u-retry + .do4u-retry { display: none; }
+#do4u_wp_dashboard .do4u-retry { margin-top: -4px; }
+.do4u-asof { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: -4px 0 16px; }
+.do4u-asof p { margin: 0; }
+.do4u-refresh { margin: 0; }
+.do4u-refresh .button { display: inline-flex; align-items: center; gap: 4px; }
+.do4u-refresh .dashicons { width: 16px; height: 16px; font-size: 16px; }
+.do4u-empty.is-error { border-top-color: #d63638; }
+.do4u-empty.is-error > .dashicons { color: #d63638; }
+.do4u-moved form { margin: 0; }
+.do4u-price { margin: 4px 0 8px; }
+.do4u-nodialog { margin: 8px 0; }
+.do4u-job .do4u-meta { margin: 2px 0 6px; }
+.do4u-status[aria-busy="true"]::after { content: " …"; }
+
+/* One visible focus ring for keyboard users on all own controls; mouse clicks keep the calm look. */
+.do4u-wrap .button:focus-visible,
+.do4u-dialog .button:focus-visible,
+.do4u-confirm-dialog .button:focus-visible,
+.do4u-wrap .do4u-tool-link:focus-visible,
+.do4u-wrap summary:focus-visible,
+#do4u_wp_dashboard a:focus-visible,
+#do4u_wp_dashboard .button:focus-visible { outline: 2px solid var(--wp-admin-theme-color, #2271b1); outline-offset: 2px; box-shadow: none; }

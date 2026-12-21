@@ -26,6 +26,9 @@ final class Do4u_Shop {
 	const OLD_KEY      = 'do4uwc_key_cipher';
 	const OLD_SETTINGS = 'do4uwc_settings';
 
+	/** User meta: the notice the user chose not to see again (its reason and the WooCommerce version it named). */
+	const HIDDEN = 'do4u_shop_notice_hidden';
+
 	/**
 	 * State after plugins_loaded: active, no_wc, old_wc or old_plugin.
 	 *
@@ -64,6 +67,7 @@ final class Do4u_Shop {
 		if ( 'active' !== self::$state ) {
 			if ( is_admin() ) {
 				add_action( 'admin_notices', array( self::class, 'notice' ) );
+				add_action( 'admin_post_do4u_shop_hide_notice', array( self::class, 'hide_notice' ) );
 			}
 			return;
 		}
@@ -101,13 +105,43 @@ final class Do4u_Shop {
 		if ( ! current_user_can( 'activate_plugins' ) || ( 'plugins' !== $id && ! str_contains( $id, '_page_do4u' ) ) ) {
 			return;
 		}
+		if ( get_user_meta( get_current_user_id(), self::HIDDEN, true ) === self::notice_key() ) {
+			return;
+		}
 		if ( 'old_plugin' === self::$state ) {
 			$text = __( 'The plugin "do4u.eu for WooCommerce" is still active. Its tools are now part of do4u.eu under do4u.eu > Shop, using the connection of do4u.eu. Please deactivate and delete "do4u.eu for WooCommerce"; until then the shop tools of do4u.eu stay off.', 'do4u' );
 		} else {
 			/* translators: %s: version number of WooCommerce */
 			$text = sprintf( __( 'The shop tools of do4u.eu need WooCommerce %s or newer. Please update WooCommerce.', 'do4u' ), self::MIN_WC );
 		}
-		printf( '<div class="notice notice-warning is-dismissible"><p>%s</p></div>', esc_html( $text ) );
+		$hide = wp_nonce_url( admin_url( 'admin-post.php?action=do4u_shop_hide_notice' ), 'do4u_shop_hide_notice' );
+		printf(
+			'<div class="notice notice-warning is-dismissible"><p>%1$s</p><p><a href="%2$s">%3$s</a></p></div>',
+			esc_html( $text ),
+			esc_url( $hide ),
+			esc_html__( 'Do not show this notice again', 'do4u' )
+		);
+	}
+
+	/**
+	 * Which notice is shown: a notice that was hidden comes back when its reason changes.
+	 *
+	 * @return string
+	 */
+	private static function notice_key(): string {
+		return 'old_plugin' === self::$state ? 'old_plugin' : 'old_wc:' . self::MIN_WC;
+	}
+
+	/** Hides the notice for the current user for good (link in the notice, with nonce). */
+	public static function hide_notice(): void {
+		if ( ! current_user_can( 'activate_plugins' ) ) {
+			wp_die( esc_html__( 'You are not allowed to do this.', 'do4u' ), 403 );
+		}
+		check_admin_referer( 'do4u_shop_hide_notice' );
+		update_user_meta( get_current_user_id(), self::HIDDEN, self::notice_key() );
+		$back = wp_get_referer();
+		wp_safe_redirect( $back ? $back : admin_url( 'plugins.php' ) );
+		exit;
 	}
 
 	/**

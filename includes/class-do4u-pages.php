@@ -19,10 +19,21 @@ final class Do4u_Pages {
 			printf( '<div class="notice notice-%1$s" role="status"><p>%2$s</p></div>', esc_attr( (string) $notice['type'] ), esc_html( (string) $notice['text'] ) );
 		}
 		if ( Do4u_Connection::origin_changed() ) {
-			$message = current_user_can( 'manage_options' )
-				? __( 'The address of this site has changed since it was connected. Please connect again under Settings, otherwise the browser will refuse to show the tools.', 'do4u' )
-				: __( 'The address of this site has changed. An administrator needs to connect it again.', 'do4u' );
-			printf( '<div class="notice notice-warning"><p>%s</p></div>', esc_html( $message ) );
+			if ( current_user_can( 'manage_options' ) ) {
+				echo '<div class="notice notice-warning do4u-moved"><p>' . esc_html(
+					sprintf(
+						/* translators: 1: address the site was connected for, 2: current address */
+						__( 'The address of this site has changed since it was connected (from %1$s to %2$s). The browser will refuse to show the tools until the site is connected again. Connecting again creates a widget for the new address with the same budget and removes the old one.', 'do4u' ),
+						(string) ( Do4u_Connection::widget()['origin'] ?? '' ),
+						Do4u_Connection::site_origin()
+					)
+				) . '</p>';
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="do4u_wp_reconnect">';
+				wp_nonce_field( 'do4u_wp_reconnect' );
+				echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Connect again', 'do4u' ) . '</button></p></form></div>';
+			} else {
+				printf( '<div class="notice notice-warning"><p>%s</p></div>', esc_html__( 'The address of this site has changed. An administrator needs to connect it again.', 'do4u' ) );
+			}
 		}
 		if ( self::blocked() ) {
 			// Connected, but the browser will refuse to embed the tools: say so on every page, not only under Settings.
@@ -246,8 +257,9 @@ final class Do4u_Pages {
 			printf( ' <a href="%1$s">%2$s</a>', esc_url( admin_url( 'admin.php?page=do4u-settings' ) ), esc_html__( 'Settings', 'do4u' ) );
 		}
 		echo '</p>';
+		$site = Do4u_Api::site();
 		try {
-			$site    = Do4u_Api::site();
+			// Both answers are stored for five minutes; the button "Refresh" below asks do4u.eu again.
 			$balance = Do4u_Connection::balance();
 			$usage   = Do4u_Connection::usage();
 			$free    = (int) ( $balance['free'] ?? 0 );
@@ -282,8 +294,22 @@ final class Do4u_Pages {
 			self::meter( __( 'This month', 'do4u' ), $m_used, $m_limit, ( $mday - 1 + $day_part ) / max( 1, $mdays ), $fc[0], $fc[1] );
 			echo '<p class="do4u-card-foot description">' . esc_html__( 'do4u.eu stops new jobs when a budget is reached.', 'do4u' ) . '</p></section>';
 			echo '</div>';
+			$at = Do4u_Connection::cached_at();
+			echo '<div class="do4u-asof"><p class="description">' . esc_html(
+				sprintf(
+					/* translators: %s: time */
+					__( 'As of %s. Balance and budget are checked at most every five minutes.', 'do4u' ),
+					wp_date( (string) get_option( 'time_format' ), $at > 0 ? $at : time() )
+				)
+			) . '</p>';
+			self::refresh_button( __( 'Refresh', 'do4u' ) );
+			echo '</div>';
 		} catch ( Do4u_Error $error ) {
-			printf( '<div class="notice notice-error inline"><p>%s</p></div>', esc_html( $error->plain() ) );
+			echo '<div class="do4u-empty is-error" role="alert"><span class="dashicons dashicons-warning" aria-hidden="true"></span>';
+			echo '<h2>' . esc_html__( 'Balance and budget could not be loaded.', 'do4u' ) . '</h2>';
+			echo '<p>' . esc_html( $error->plain() ) . '</p>';
+			self::refresh_button( __( 'Try again', 'do4u' ) );
+			echo '</div>';
 		}
 		echo '<h2>' . esc_html__( 'Where to find the tools', 'do4u' ) . '</h2><ul class="do4u-places">';
 		$places = array(
@@ -301,6 +327,17 @@ final class Do4u_Pages {
 			printf( '<li><a href="%1$s"><span class="dashicons %4$s" aria-hidden="true"></span><strong>%2$s</strong><span class="do4u-meta">%3$s</span></a></li>', esc_url( $url ), esc_html( $name ), esc_html( $text ), esc_attr( $icon ) );
 		}
 		echo '</ul></div>';
+	}
+
+	/**
+	 * Button that asks do4u.eu again for balance and budget (forgets the stored answers).
+	 *
+	 * @param string $label Text of the button.
+	 */
+	private static function refresh_button( string $label ): void {
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" class="do4u-refresh"><input type="hidden" name="action" value="do4u_wp_refresh">';
+		wp_nonce_field( 'do4u_wp_refresh' );
+		echo '<button type="submit" class="button"><span class="dashicons dashicons-update" aria-hidden="true"></span>' . esc_html( $label ) . '</button></form>';
 	}
 
 	/** Catalog, or one tool if the address names one. */
@@ -327,7 +364,17 @@ final class Do4u_Pages {
 		try {
 			$all = Do4u_Catalog::all();
 		} catch ( Do4u_Error $error ) {
-			printf( '<div class="notice notice-error inline"><p>%s</p></div></div>', esc_html( $error->plain() ) );
+			// Nothing was stored, so loading the page again asks do4u.eu again.
+			echo '<div class="do4u-empty is-error" role="alert"><span class="dashicons dashicons-warning" aria-hidden="true"></span>';
+			echo '<h2>' . esc_html__( 'The list of tools could not be loaded.', 'do4u' ) . '</h2>';
+			echo '<p>' . esc_html( $error->plain() ) . '</p>';
+			printf( '<p><a class="button button-primary" href="%1$s">%2$s</a></p></div></div>', esc_url( admin_url( 'admin.php?page=do4u-tools' ) ), esc_html__( 'Try again', 'do4u' ) );
+			return;
+		}
+		if ( ! $all ) {
+			echo '<div class="do4u-empty"><span class="dashicons dashicons-screenoptions" aria-hidden="true"></span>';
+			echo '<h2>' . esc_html__( 'Your do4u.eu account offers no tool for WordPress yet.', 'do4u' ) . '</h2>';
+			printf( '<p><a class="button" href="%1$s" target="_blank" rel="noopener noreferrer">%2$s</a></p></div></div>', esc_url( Do4u_Api::site() . '/credits' ), esc_html__( 'Plans and credits at do4u.eu', 'do4u' ) );
 			return;
 		}
 		$labels = Do4u_Catalog::categories();
@@ -596,12 +643,7 @@ final class Do4u_Pages {
 			// When connected, notices() already shows it.
 			printf( '<div class="notice notice-error inline"><p>%s</p></div>', esc_html( $problem ) );
 		}
-		try {
-			$site = Do4u_Api::site();
-		} catch ( Do4u_Error $error ) {
-			printf( '<div class="notice notice-error inline"><p>%s</p></div></div>', esc_html( $error->plain() ) );
-			return;
-		}
+		$site      = Do4u_Api::site();
 		$connected = Do4u_Connection::is_connected();
 		$widget    = Do4u_Connection::widget();
 		$day       = (int) ( $widget['budget_day'] ?? Do4u_Connection::BUDGET_DAY );

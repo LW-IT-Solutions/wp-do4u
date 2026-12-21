@@ -65,6 +65,19 @@ final class Do4u_Shop_Admin {
 					'ovOpen'   => __( 'nothing ticked', 'do4u' ),
 					/* translators: 1: number of words, 2: change against the current text, for example +12 */
 					'words'    => __( 'Words: %1$d (%2$s)', 'do4u' ),
+					/* translators: %d: number of failed attempts in a row */
+					'pollFail' => __( 'The progress could not be checked (attempt %d). The page tries again in 30 seconds.', 'do4u' ),
+					'pollStop' => __( 'The progress could not be checked several times. Check your connection and try again.', 'do4u' ),
+					'retry'    => __( 'Try again', 'do4u' ),
+					'noProd'   => __( 'Please select at least one product.', 'do4u' ),
+					'noField'  => __( 'Please choose at least one field to fill.', 'do4u' ),
+					/* translators: 1: number of selected products, 2: entries per batch */
+					'tooMany'  => __( '%1$d products are selected, but a batch takes at most %2$d entries (see Settings). Please select fewer products.', 'do4u' ),
+					'diffShow' => __( 'Show word changes', 'do4u' ),
+					'added'    => __( 'added:', 'do4u' ),
+					'removed'  => __( 'removed:', 'do4u' ),
+					/* translators: 1: words added, 2: words removed */
+					'diffSum'  => __( '%1$d words added, %2$d removed', 'do4u' ),
 				),
 			)
 		);
@@ -277,7 +290,8 @@ final class Do4u_Shop_Admin {
 
 		self::form_start( 'estimate', array( 'tool' => $tool ), 'do4u-shop-estimate' );
 		if ( ! $query->posts ) {
-			echo '<p>' . esc_html__( 'No products match these filters.', 'do4u' ) . '</p></form>';
+			echo '</form><div class="do4u-empty"><span class="dashicons dashicons-search" aria-hidden="true"></span><h2>' . esc_html__( 'No products match these filters.', 'do4u' ) . '</h2>';
+			echo '<p><a class="button" href="' . esc_url( Do4u_Shop_Actions::url( 'create', array( 'tool' => $tool ) ) ) . '">' . esc_html__( 'Reset the filters', 'do4u' ) . '</a> <a class="button" href="' . esc_url( admin_url( 'post-new.php?post_type=product' ) ) . '">' . esc_html__( 'Add a product', 'do4u' ) . '</a></p></div>';
 			return;
 		}
 		/* translators: 1: number of products found, 2: entries per batch */
@@ -478,7 +492,7 @@ final class Do4u_Shop_Admin {
 	private static function product_query( array $ids, $cat, $status, $empty, $search, $paged ) {
 		$args = array(
 			'post_type'      => 'product',
-			'post_status'    => ( 'any' === $status ) ?array( 'publish', 'draft', 'pending', 'private', 'future' ) : $status,
+			'post_status'    => ( 'any' === $status ) ? array( 'publish', 'draft', 'pending', 'private', 'future' ) : $status,
 			'fields'         => 'ids',
 			'posts_per_page' => self::PER_PAGE,
 			'paged'          => $paged,
@@ -643,13 +657,34 @@ final class Do4u_Shop_Admin {
 			echo '<p><a class="button button-primary" href="' . esc_url( Do4u_Shop_Actions::url( 'create' ) ) . '">' . esc_html__( 'Create texts', 'do4u' ) . '</a></p></div>';
 			return;
 		}
-		$tools = Do4u_Shop_Tools::all();
-		echo '<div class="do4u-shop-table-wrap"><table class="widefat striped do4u-shop-stack"><thead><tr><th scope="col">' . esc_html__( 'Created', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'What', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Entries', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Status', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Credits', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'By', 'do4u' ) . '</th></tr></thead><tbody>';
+		$tools   = Do4u_Shop_Tools::all();
+		$me      = get_current_user_id();
+		$mine    = 'mine' === self::arg( 'show' );
+		$batches = array();
+		$own     = 0;
 		foreach ( $ids as $id ) {
 			$b = Do4u_Shop_Batches::get( $id );
 			if ( ! $b ) {
 				continue;
 			}
+			$is_own = (int) ( $b['user'] ?? 0 ) === $me || (int) ( $b['started_by'] ?? 0 ) === $me;
+			$own   += $is_own ? 1 : 0;
+			if ( ! $mine || $is_own ) {
+				$batches[ $id ] = $b;
+			}
+		}
+		echo '<p class="description">' . esc_html__( 'Batches are shared by all shop managers of this site: everyone who may use the shop tools sees, applies and deletes them.', 'do4u' ) . '</p>';
+		echo '<ul class="subsubsub do4u-shop-show">';
+		echo '<li><a href="' . esc_url( Do4u_Shop_Actions::url( 'batches' ) ) . '"' . ( $mine ? '' : ' class="current" aria-current="page"' ) . '>' . esc_html__( 'All', 'do4u' ) . ' <span class="count">(' . esc_html( number_format_i18n( count( $ids ) ) ) . ')</span></a> |</li>';
+		echo '<li><a href="' . esc_url( Do4u_Shop_Actions::url( 'batches', array( 'show' => 'mine' ) ) ) . '"' . ( $mine ? ' class="current" aria-current="page"' : '' ) . '>' . esc_html__( 'My batches', 'do4u' ) . ' <span class="count">(' . esc_html( number_format_i18n( $own ) ) . ')</span></a></li>';
+		echo '</ul><div class="clear"></div>';
+		if ( ! $batches ) {
+			echo '<div class="do4u-empty"><span class="dashicons dashicons-images-alt2" aria-hidden="true"></span><h2>' . esc_html__( 'You have not created or started a batch yet.', 'do4u' ) . '</h2>';
+			echo '<p><a class="button button-primary" href="' . esc_url( Do4u_Shop_Actions::url( 'create' ) ) . '">' . esc_html__( 'Create texts', 'do4u' ) . '</a> <a class="button" href="' . esc_url( Do4u_Shop_Actions::url( 'batches' ) ) . '">' . esc_html__( 'Show all batches', 'do4u' ) . '</a></p></div>';
+			return;
+		}
+		echo '<div class="do4u-shop-table-wrap"><table class="widefat striped do4u-shop-stack"><thead><tr><th scope="col">' . esc_html__( 'Created', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'What', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Entries', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Status', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Credits', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'By', 'do4u' ) . '</th></tr></thead><tbody>';
+		foreach ( $batches as $id => $b ) {
 			$user = get_userdata( (int) $b['user'] );
 			echo '<tr><td data-colname="' . esc_attr__( 'Created', 'do4u' ) . '"><a href="' . esc_url( Do4u_Shop_Actions::url( 'batch', array( 'batch' => $id ) ) ) . '">' . esc_html( self::when( (int) $b['created'] ) ) . '</a></td>';
 			echo '<td data-colname="' . esc_attr__( 'What', 'do4u' ) . '">' . esc_html( $tools[ $b['tool'] ]['label'] ?? $b['tool'] ) . '</td>';
@@ -662,7 +697,7 @@ final class Do4u_Shop_Admin {
 		}
 		echo '</tbody></table></div>';
 		/* translators: %d: number of batches kept */
-		echo '<p class="description">' . esc_html( sprintf( __( 'The newest %d batches are kept here. Applied changes stay in the History even when a batch is deleted.', 'do4u' ), Do4u_Shop_Batches::KEEP ) ) . '</p>';
+		echo '<p class="description">' . esc_html( sprintf( __( 'The newest %d batches are kept here; older ones are removed when a new batch is created, unless they are still running. Applied changes stay in the History even when a batch is deleted.', 'do4u' ), Do4u_Shop_Batches::KEEP ) ) . '</p>';
 	}
 
 	/**
@@ -749,6 +784,10 @@ final class Do4u_Shop_Admin {
 				break;
 		}
 		echo '<div class="do4u-shop-batch-actions">';
+		if ( 'imported' === $b['status'] ) {
+			self::form_start( 'export_batch', array( 'batch' => $b['id'] ) );
+			echo '<button type="submit" class="button"><span class="dashicons dashicons-download" aria-hidden="true"></span> ' . esc_html__( 'Download suggestions (CSV)', 'do4u' ) . '</button></form> ';
+		}
 		if ( 'running' !== $b['status'] && 'starting' !== $b['status'] ) {
 			self::form_start( 'delete', array( 'batch' => $b['id'] ) );
 			echo '<button type="submit" class="button button-link-delete" data-do4u-shop-confirm="' . esc_attr__( 'Delete this batch here and its results at do4u.eu? Changes you applied stay.', 'do4u' ) . '">' . esc_html__( 'Delete batch', 'do4u' ) . '</button></form>';
@@ -838,10 +877,11 @@ final class Do4u_Shop_Admin {
 		$total = max( 1, (int) ( $s['total'] ?? count( $b['items'] ) ) );
 		$done  = (int) ( $s['done'] ?? 0 ) + (int) ( $s['failed'] ?? 0 ) + (int) ( $s['skipped'] ?? 0 ) + (int) ( $s['cancelled'] ?? 0 );
 		echo '<div class="do4u-shop-card" data-do4u-shop-poll="' . esc_attr( $b['id'] ) . '">';
-		echo '<progress class="do4u-shop-progress" max="' . esc_attr( (string) $total ) . '" value="' . esc_attr( (string) $done ) . '"></progress>';
+		echo '<progress class="do4u-shop-progress" max="' . esc_attr( (string) $total ) . '" value="' . esc_attr( (string) $done ) . '" aria-label="' . esc_attr__( 'Progress of the batch', 'do4u' ) . '" aria-describedby="do4u-shop-progress-text"></progress>';
 		/* translators: 1: entries finished, 2: all entries */
-		echo '<p class="do4u-shop-progress-text" aria-live="polite">' . esc_html( sprintf( __( '%1$d of %2$d entries finished.', 'do4u' ), $done, $total ) ) . '</p>';
-		echo '<p class="description">' . esc_html__( 'This page checks the progress every 15 seconds and shows the suggestions as soon as the batch is done. You can also leave it and come back later.', 'do4u' ) . '</p>';
+		echo '<p class="do4u-shop-progress-text" id="do4u-shop-progress-text" role="status" aria-live="polite">' . esc_html( sprintf( __( '%1$d of %2$d entries finished.', 'do4u' ), $done, $total ) ) . '</p>';
+		echo '<p class="do4u-shop-poll-error" role="alert" hidden><span class="do4u-shop-poll-error-text"></span> <button type="button" class="button button-small" data-do4u-shop-retry>' . esc_html__( 'Try again', 'do4u' ) . '</button></p>';
+		echo '<p class="description">' . esc_html__( 'This page checks the progress every 15 seconds while it is open in the foreground, and shows the suggestions as soon as the batch is done. You can also leave it and come back later.', 'do4u' ) . '</p>';
 		echo '<div class="do4u-shop-inline-forms">';
 		self::form_start( 'refresh', array( 'batch' => $b['id'] ) );
 		echo '<button type="submit" class="button">' . esc_html__( 'Check now', 'do4u' ) . '</button></form>';
@@ -1005,10 +1045,18 @@ final class Do4u_Shop_Admin {
 			$entries = is_array( $entries ) ? $entries : array();
 		}
 		if ( ! $entries ) {
-			echo '<div class="do4u-empty"><span class="dashicons dashicons-backup" aria-hidden="true"></span><h2>' . esc_html__( 'Nothing was applied yet.', 'do4u' ) . '</h2><p>' . esc_html__( 'Every text you take over from a batch appears here and can be undone.', 'do4u' ) . '</p></div>';
+			echo '<div class="do4u-empty"><span class="dashicons dashicons-backup" aria-hidden="true"></span><h2>' . esc_html__( 'Nothing was applied yet.', 'do4u' ) . '</h2><p>' . esc_html__( 'Every text you take over from a batch appears here and can be undone.', 'do4u' ) . '</p>';
+			echo '<p><a class="button button-primary" href="' . esc_url( Do4u_Shop_Actions::url( 'create', $only ? array( 'selected' => (string) $only ) : array() ) ) . '">' . esc_html__( 'Create texts', 'do4u' ) . '</a>';
+			if ( Do4u_Shop_Batches::ids() ) {
+				echo ' <a class="button" href="' . esc_url( Do4u_Shop_Actions::url( 'batches' ) ) . '">' . esc_html__( 'Review your batches', 'do4u' ) . '</a>';
+			}
+			echo '</p></div>';
 			return;
 		}
-		echo '<p class="description">' . esc_html__( 'Undo restores the values from before the change. If a field was changed again since, you are asked first.', 'do4u' ) . '</p>';
+		echo '<div class="do4u-shop-history-head"><p class="description">' . esc_html__( 'Undo restores the values from before the change. You see the old values before anything is restored; if a field was changed again since, you are asked first.', 'do4u' ) . '</p>';
+		self::form_start( 'export_history', $only ? array( 'product' => $only ) : array() );
+		echo '<button type="submit" class="button"><span class="dashicons dashicons-download" aria-hidden="true"></span> ' . esc_html__( 'Download history (CSV)', 'do4u' ) . '</button></form></div>';
+		$histories = array();
 		echo '<div class="do4u-shop-table-wrap"><table class="widefat striped do4u-shop-stack"><thead><tr><th scope="col">' . esc_html__( 'When', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Product', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Fields', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'By', 'do4u' ) . '</th><th scope="col">' . esc_html__( 'Undo', 'do4u' ) . '</th></tr></thead><tbody>';
 		foreach ( $entries as $e ) {
 			$pid  = (int) ( $e['product'] ?? 0 );
@@ -1025,6 +1073,10 @@ final class Do4u_Shop_Admin {
 				/* translators: %s: date */
 				echo '<span class="do4u-shop-badge">' . esc_html( sprintf( __( 'undone %s', 'do4u' ), self::when( (int) $e['undone'] ) ) ) . '</span>';
 			} elseif ( current_user_can( 'edit_post', $pid ) ) {
+				if ( ! isset( $histories[ $pid ] ) ) {
+					$histories[ $pid ] = Do4u_Shop_Apply::history( $pid );
+				}
+				$preview = 'do4u-shop-undo-' . sanitize_key( (string) $e['key'] );
 				self::form_start(
 					'undo',
 					array(
@@ -1033,15 +1085,48 @@ final class Do4u_Shop_Admin {
 					),
 					'do4u-shop-undo'
 				);
-				echo '<button type="submit" class="button button-small">' . esc_html__( 'Undo', 'do4u' ) . '</button>';
+				self::undo_preview( $preview, $histories[ $pid ], (string) $e['key'], $labels );
+				echo '<button type="submit" class="button button-small" data-do4u-shop-confirm="' . esc_attr__( 'Undo this change? These values are restored:', 'do4u' ) . '" data-do4u-shop-preview="' . esc_attr( $preview ) . '" data-do4u-shop-ok="' . esc_attr__( 'Undo', 'do4u' ) . '">' . esc_html__( 'Undo', 'do4u' ) . '</button>';
 				if ( $open === $e['key'] ) {
-					echo ' <button type="submit" class="button button-small" name="force" value="1" data-do4u-shop-confirm="' . esc_attr__( 'Restore the old values, although the fields were changed again since?', 'do4u' ) . '">' . esc_html__( 'Undo anyway', 'do4u' ) . '</button>';
+					echo ' <button type="submit" class="button button-small" name="force" value="1" data-do4u-shop-confirm="' . esc_attr__( 'Restore the old values, although the fields were changed again since?', 'do4u' ) . '" data-do4u-shop-preview="' . esc_attr( $preview ) . '" data-do4u-shop-ok="' . esc_attr__( 'Undo anyway', 'do4u' ) . '">' . esc_html__( 'Undo anyway', 'do4u' ) . '</button>';
 				}
 				echo '</form>';
 			}
 			echo '</td></tr>';
 		}
 		echo '</tbody></table></div>';
+	}
+
+	/**
+	 * Hidden list of the values an undo restores, shown by the script in the confirmation dialog.
+	 *
+	 * @param string $id      Element id.
+	 * @param array  $history History of the product.
+	 * @param string $key     Entry of the history.
+	 * @param array  $labels  Field labels.
+	 */
+	private static function undo_preview( $id, array $history, $key, array $labels ) {
+		$changes = null;
+		foreach ( $history as $h ) {
+			if ( ( $h['key'] ?? '' ) === $key ) {
+				$changes = (array) ( $h['changes'] ?? array() );
+				break;
+			}
+		}
+		echo '<div class="do4u-shop-undo-preview" id="' . esc_attr( $id ) . '" hidden>';
+		if ( null === $changes ) {
+			echo '<p>' . esc_html__( 'The old values are no longer in the history of this product.', 'do4u' ) . '</p></div>';
+			return;
+		}
+		echo '<dl>';
+		foreach ( $changes as $f => $c ) {
+			$before = trim( wp_strip_all_tags( (string) ( $c['before'] ?? '' ) ) );
+			$after  = trim( wp_strip_all_tags( (string) ( $c['after'] ?? '' ) ) );
+			echo '<dt>' . esc_html( $labels[ $f ] ?? $f ) . '</dt>';
+			echo '<dd><span class="do4u-shop-col">' . esc_html__( 'Restored value', 'do4u' ) . '</span>' . ( '' === $before ? '<em>' . esc_html__( '(empty)', 'do4u' ) . '</em>' : esc_html( wp_html_excerpt( $before, 300, '…' ) ) ) . '</dd>';
+			echo '<dd class="do4u-shop-undo-now"><span class="do4u-shop-col">' . esc_html__( 'Value written by do4u.eu', 'do4u' ) . '</span>' . ( '' === $after ? '<em>' . esc_html__( '(empty)', 'do4u' ) . '</em>' : esc_html( wp_html_excerpt( $after, 300, '…' ) ) ) . '</dd>';
+		}
+		echo '</dl></div>';
 	}
 
 	// ------------------------------------------------------------------------------------------------------------------
@@ -1134,14 +1219,5 @@ final class Do4u_Shop_Admin {
 		echo '</td></tr></table>';
 		submit_button( __( 'Save settings', 'do4u' ) );
 		echo '</form>';
-		if ( defined( 'DO4U_API_BASE' ) ) {
-			try {
-				$base = Do4u_Api::base();
-			} catch ( Do4u_Error $e ) {
-				$base = $e->plain();
-			}
-			/* translators: %s: API address */
-			echo '<p class="description">' . esc_html( sprintf( __( 'API address from wp-config.php (DO4U_API_BASE): %s', 'do4u' ), $base ) ) . '</p>';
-		}
 	}
 }

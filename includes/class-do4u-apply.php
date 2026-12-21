@@ -116,44 +116,236 @@ final class Do4u_Apply {
 	}
 
 	/**
-	 * Keeps a link only if the source already had it, or it stays on this site (own host, relative path, anchor).
-	 * Any other link from a model result is unwrapped to its text: page text could have planted it.
+	 * Keeps a link or an embedded file only where it cannot have been planted: a link the source already had, a link
+	 * on this site (own host, path starting with a single slash, anchor), an image from the source or from this site.
+	 * Every other link loses its address (the text stays), every other image is replaced by its alt text, and other
+	 * remote media lose their address. Page text read by a model could have asked for such a link or a tracking pixel.
 	 *
-	 * @param string $html   Cleaned result.
+	 * The HTML is read with WP_HTML_Tag_Processor, the way a browser reads it: data-href, unquoted values and
+	 * unclosed tags do not hide an address from it.
+	 *
+	 * @param string $html   Result after wp_kses_post().
 	 * @param string $source Content the result was made from.
 	 * @return string
 	 */
 	private static function links( string $html, string $source ): string {
-		$allowed = array();
-		if ( preg_match_all( '#\bhref\s*=\s*(["\'])(.*?)\1#is', $source, $found ) ) {
-			foreach ( $found[2] as $href ) {
-				$allowed[ trim( html_entity_decode( $href, ENT_QUOTES ) ) ] = true;
+		$allowed = self::source_urls( $source );
+		$hosts   = self::own_hosts();
+		$html    = force_balance_tags( $html );
+		$tags    = new WP_HTML_Tag_Processor( $html );
+		$alts    = array();
+		while ( $tags->next_tag() ) {
+			if ( $tags->is_tag_closer() ) {
+				continue;
+			}
+			$name = $tags->get_tag();
+			if ( 'A' === $name || 'AREA' === $name ) {
+				$href = $tags->get_attribute( 'href' );
+				if ( is_string( $href ) && self::link_allowed( $href, $allowed, $hosts ) ) {
+					continue;
+				}
+				// No address, no target: what is left is plain text.
+				foreach ( (array) $tags->get_attribute_names_with_prefix( '' ) as $attribute ) {
+					$tags->remove_attribute( $attribute );
+				}
+			} elseif ( 'IMG' === $name || 'SOURCE' === $name ) {
+				if ( self::media_allowed( $tags, array( 'src', 'srcset' ), $allowed, $hosts ) ) {
+					continue;
+				}
+				$alt = $tags->get_attribute( 'alt' );
+				foreach ( (array) $tags->get_attribute_names_with_prefix( '' ) as $attribute ) {
+					$tags->remove_attribute( $attribute );
+				}
+				// The tag itself is replaced below; the marker is the only attribute left on it.
+				$alts[] = is_string( $alt ) ? $alt : '';
+				$tags->set_attribute( 'data-do4u-drop', (string) ( count( $alts ) - 1 ) );
+			} elseif ( in_array( $name, array( 'VIDEO', 'AUDIO', 'TRACK' ), true ) ) {
+				foreach ( array( 'src', 'poster' ) as $attribute ) {
+					if ( ! self::media_allowed( $tags, array( $attribute ), $allowed, $hosts ) ) {
+						$tags->remove_attribute( $attribute );
+					}
+				}
+			} elseif ( 'FORM' === $name ) {
+				$action = $tags->get_attribute( 'action' );
+				if ( is_string( $action ) && ! self::link_allowed( $action, $allowed, $hosts ) ) {
+					$tags->remove_attribute( 'action' );
+				}
+			}
+			$style = $tags->get_attribute( 'style' );
+			if ( is_string( $style ) && preg_match_all( '#url\(\s*([\'"]?)(.*?)\1\s*\)#is', $style, $found ) ) {
+				foreach ( $found[2] as $url ) {
+					if ( ! self::file_allowed( (string) $url, $allowed, $hosts ) ) {
+						$tags->remove_attribute( 'style' );
+						break;
+					}
+				}
 			}
 		}
-		$home = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-		$out  = preg_replace_callback(
-			'#<a\b([^>]*)>(.*?)</a>#is',
-			static function ( array $tag ) use ( $allowed, $home ): string {
-				if ( ! preg_match( '#\bhref\s*=\s*(["\'])(.*?)\1#is', $tag[1], $href ) ) {
-					return $tag[2];
+		$out = $tags->get_updated_html();
+		if ( $alts ) {
+			// The marked tags have no attribute but the marker, so no quoted value can hide a ">" here. A marker that
+			// is not matched would still leave a tag without any address.
+			$out = preg_replace_callback(
+				'#<(?:img|source)\s+data-do4u-drop="(\d+)"[^>]*>#i',
+				static fn( array $match ): string => esc_html( $alts[ (int) $match[1] ] ?? '' ),
+				$out
+			);
+		}
+		return is_string( $out ) ? $out : '';
+	}
+
+	/**
+	 * Addresses that the source contains: in href, src, srcset, poster, action and as plain text.
+	 *
+	 * @param string $source Content the result was made from.
+	 * @return array Normalized address => true.
+	 */
+	private static function source_urls( string $source ): array {
+		$allowed = array();
+		if ( '' === trim( $source ) ) {
+			return $allowed;
+		}
+		$tags = new WP_HTML_Tag_Processor( $source );
+		while ( $tags->next_tag() ) {
+			foreach ( array( 'href', 'src', 'poster', 'action' ) as $attribute ) {
+				$value = $tags->get_attribute( $attribute );
+				if ( is_string( $value ) && '' !== trim( $value ) ) {
+					$allowed[ self::normalize( $value ) ] = true;
 				}
-				$url = trim( html_entity_decode( $href[2], ENT_QUOTES ) );
-				if ( isset( $allowed[ $url ] ) ) {
-					return $tag[0];
+			}
+			$set = $tags->get_attribute( 'srcset' );
+			if ( is_string( $set ) ) {
+				foreach ( self::srcset_urls( $set ) as $url ) {
+					$allowed[ self::normalize( $url ) ] = true;
 				}
-				if ( '' !== $url && ( '#' === $url[0] || ( '/' === $url[0] && ( 1 === strlen( $url ) || '/' !== $url[1] ) ) ) ) {
-					return $tag[0];
+			}
+		}
+		// An address written as text in the source may become a link.
+		if ( preg_match_all( '#\bhttps?://[^\s<>"\']+#i', html_entity_decode( wp_strip_all_tags( $source ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), $found ) ) {
+			foreach ( $found[0] as $url ) {
+				$allowed[ self::normalize( rtrim( $url, '.,;:!?)' ) ) ] = true;
+				$allowed[ self::normalize( $url ) ]                     = true;
+			}
+		}
+		return $allowed;
+	}
+
+	/**
+	 * Hosts of this site: home, WordPress and media addresses.
+	 *
+	 * @return array Lower-case host names.
+	 */
+	private static function own_hosts(): array {
+		$hosts = array();
+		foreach ( array( home_url(), site_url(), (string) ( wp_get_upload_dir()['baseurl'] ?? '' ) ) as $url ) {
+			$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+			if ( '' !== $host ) {
+				$hosts[ $host ] = true;
+			}
+		}
+		return $hosts;
+	}
+
+	/**
+	 * Form for comparing addresses: browsers ignore tabs and line breaks inside an address and spaces around it,
+	 * scheme and host are not case-sensitive.
+	 *
+	 * @param string $url Address as read from an attribute (entities already decoded).
+	 * @return string
+	 */
+	private static function normalize( string $url ): string {
+		$url = trim( (string) preg_replace( '/[\t\n\r]+/', '', $url ), " \x00..\x1F" );
+		if ( preg_match( '#^([a-z][a-z0-9+.-]*:)?//([^/?\#]*)(.*)$#is', $url, $part ) ) {
+			return strtolower( $part[1] ) . '//' . strtolower( $part[2] ) . ( '' === $part[3] ? '/' : $part[3] );
+		}
+		return $url;
+	}
+
+	/**
+	 * Whether a link may stay.
+	 *
+	 * @param string $url     Value of href.
+	 * @param array  $allowed Addresses of the source.
+	 * @param array  $hosts   Own hosts.
+	 * @return bool
+	 */
+	private static function link_allowed( string $url, array $allowed, array $hosts ): bool {
+		$clean = self::normalize( $url );
+		if ( '' === $clean ) {
+			return false;
+		}
+		return '#' === $clean[0] || self::file_allowed( $url, $allowed, $hosts );
+	}
+
+	/**
+	 * Whether an address of a link or an embedded file points to the source or to this site. A relative path only
+	 * counts with one leading slash: "//host" and "/\host" lead to another host in a browser.
+	 *
+	 * @param string $url     Address.
+	 * @param array  $allowed Addresses of the source.
+	 * @param array  $hosts   Own hosts.
+	 * @return bool
+	 */
+	private static function file_allowed( string $url, array $allowed, array $hosts ): bool {
+		$clean = self::normalize( $url );
+		if ( '' === $clean ) {
+			return false;
+		}
+		if ( isset( $allowed[ $clean ] ) ) {
+			return true;
+		}
+		if ( preg_match( '#^/(?![/\\\\])#', $clean ) ) {
+			return true;
+		}
+		if ( str_contains( $clean, '\\' ) ) {
+			return false;
+		}
+		$scheme = strtolower( (string) wp_parse_url( $clean, PHP_URL_SCHEME ) );
+		$host   = strtolower( (string) wp_parse_url( $clean, PHP_URL_HOST ) );
+		return '' !== $host && isset( $hosts[ $host ] ) && in_array( $scheme, array( 'http', 'https', '' ), true );
+	}
+
+	/**
+	 * Whether all addresses of a media tag may stay.
+	 *
+	 * @param WP_HTML_Tag_Processor $tags       Processor on the tag.
+	 * @param array                 $attributes Attribute names: src, srcset, poster.
+	 * @param array                 $allowed    Addresses of the source.
+	 * @param array                 $hosts      Own hosts.
+	 * @return bool
+	 */
+	private static function media_allowed( WP_HTML_Tag_Processor $tags, array $attributes, array $allowed, array $hosts ): bool {
+		foreach ( $attributes as $attribute ) {
+			$value = $tags->get_attribute( $attribute );
+			if ( ! is_string( $value ) ) {
+				continue;
+			}
+			$urls = 'srcset' === $attribute ? self::srcset_urls( $value ) : array( $value );
+			foreach ( $urls as $url ) {
+				if ( ! self::file_allowed( $url, $allowed, $hosts ) ) {
+					return false;
 				}
-				$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
-				$scheme = strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) );
-				if ( '' !== $home && $host === $home && in_array( $scheme, array( 'http', 'https' ), true ) ) {
-					return $tag[0];
-				}
-				return $tag[2];
-			},
-			$html
-		);
-		return is_string( $out ) ? $out : wp_strip_all_tags( $html );
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Addresses in a srcset value ("a.jpg 1x, b.jpg 2x").
+	 *
+	 * @param string $set Value.
+	 * @return array
+	 */
+	private static function srcset_urls( string $set ): array {
+		$urls = array();
+		foreach ( explode( ',', $set ) as $candidate ) {
+			$url = strtok( trim( $candidate ), " \t\n\r\f" );
+			if ( false !== $url && '' !== $url ) {
+				$urls[] = $url;
+			}
+		}
+		// An address that itself contained a comma would be split here; a missing part only makes the check stricter.
+		return $urls ? $urls : array( $set );
 	}
 
 	/**

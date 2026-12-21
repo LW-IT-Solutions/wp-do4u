@@ -17,18 +17,13 @@ final class Do4u_Shop_Api {
 	const MAX_RESPONSE = 8388608;
 
 	/**
-	 * Web address of the service that belongs to the API address, for links.
+	 * Web address of the service (always https://do4u.eu), for links.
 	 *
 	 * @param string $path Path on the website, with a leading slash.
 	 * @return string
 	 */
 	public static function site_url( $path = '' ) {
-		try {
-			$site = Do4u_Api::site();
-		} catch ( Do4u_Error $e ) {
-			$site = (string) preg_replace( '#/api/v1/$#', '', Do4u_Api::BASE );
-		}
-		return $site . $path;
+		return Do4u_Api::site() . $path;
 	}
 
 	/**

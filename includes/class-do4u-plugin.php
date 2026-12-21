@@ -10,8 +10,10 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Wires the plugin into WordPress.
  *
- * Everything hangs off is_admin(): the plugin must add nothing to the public part of a website,
- * so no script, style, cookie or shortcode can ever reach a visitor.
+ * Everything here hangs off is_admin(): the writing tools add nothing to the public part of a website, so no
+ * script, style, cookie or shortcode of theirs reaches a visitor. The only exception is the optional output of the own
+ * SEO fields on product pages by the shop module (Do4u_Shop::boot(), Do4u_Shop_Seo), which is off by default and
+ * stays off while an SEO plugin is active.
  */
 final class Do4u_Plugin {
 
@@ -30,6 +32,9 @@ final class Do4u_Plugin {
 		Do4u_Ajax::boot();
 		Do4u_Lists::boot();
 		Do4u_Editor::boot();
+		if ( class_exists( 'Do4u_Health' ) ) {
+			Do4u_Health::boot();
+		}
 		add_filter( 'plugin_action_links_' . plugin_basename( DO4U_WP_FILE ), array( self::class, 'action_links' ) );
 	}
 

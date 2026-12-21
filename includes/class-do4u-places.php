@@ -606,6 +606,8 @@ final class Do4u_Places {
 			$data['name']    = sanitize_text_field( (string) $item['post']->post_title );
 			$data['current'] = (string) get_post_meta( (int) $item['id'], '_wp_attachment_image_alt', true );
 			$data['price']   = Do4u_Catalog::price_of( $def['tool'] );
+			// Which file would go to do4u.eu, or why none can: said before the start button, not after the click.
+			$data['image'] = Do4u_Jobs::check_image( (int) $item['id'] );
 		}
 		return $data + array(
 			'mode'      => $mode,

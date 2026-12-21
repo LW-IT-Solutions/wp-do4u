@@ -296,16 +296,21 @@ final class Do4u_Shop_Apply {
 	}
 
 	/**
-	 * Marks a suggestion as discarded.
+	 * Marks a suggestion as discarded, or shows it again. Like apply and undo, this needs the right to edit the product.
 	 *
 	 * @param string $batch_id Batch.
 	 * @param int    $index    Entry.
+	 * @throws Do4u_Error When the suggestion does not exist or the user may not edit the product.
 	 */
 	public static function discard( $batch_id, $index ) {
 		$b = Do4u_Shop_Batches::get( $batch_id );
-		if ( $b && isset( $b['results'][ $index ] ) ) {
-			$b['results'][ $index ]['discarded'] = ! empty( $b['results'][ $index ]['discarded'] ) ? false : true;
-			Do4u_Shop_Batches::save( $b );
+		if ( ! $b || ! isset( $b['results'][ $index ], $b['items'][ $index ] ) ) {
+			throw new Do4u_Error( esc_html__( 'This suggestion does not exist (any more).', 'do4u' ), 'not_found' );
 		}
+		if ( ! current_user_can( 'edit_post', (int) $b['items'][ $index ]['product'] ) ) {
+			throw new Do4u_Error( esc_html__( 'You may not edit this product.', 'do4u' ), 'forbidden', 403 );
+		}
+		$b['results'][ $index ]['discarded'] = empty( $b['results'][ $index ]['discarded'] );
+		Do4u_Shop_Batches::save( $b );
 	}
 }

@@ -42,6 +42,27 @@
 		} );
 	}
 
+	/* Errors that can go away by themselves: no answer, or an answer do4u.eu could not give. */
+	function passing( code ) {
+		return ! code || -1 !== [ 'unreachable', 'invalid_response', 'error' ].indexOf( code );
+	}
+
+	/* "Try again" right after a status line; one at a time. The click removes the button and runs again. */
+	function retryAfter( node, again ) {
+		var next = node.nextElementSibling;
+		if ( next && next.classList.contains( 'do4u-retry' ) ) {
+			next.remove();
+		}
+		var button = el( 'button', 'button do4u-retry', t( 'retry' ) );
+		button.type = 'button';
+		button.addEventListener( 'click', function () {
+			button.remove();
+			again();
+		} );
+		node.after( button );
+		return button;
+	}
+
 	/* The widget loader comes with the plugin (assets/js/do4u-widget.js); it contacts do4u.eu only for an opened tool. */
 	function loadLoader() {
 		return window.Do4UWidgets ? Promise.resolve() : Promise.reject( new Error( 'loader' ) );
@@ -506,18 +527,29 @@
 	/* Alt text: no iframe, because the form there cannot be given a file. The file goes from the server, after this click. */
 	function mountJob( host, status, opened, closeHost ) {
 		status.textContent = t( 'jobHint' );
+		( opened.notices || [] ).forEach( function ( notice ) {
+			host.appendChild( el( 'p', 'do4u-notice', notice ) );
+		} );
 		var figure = el( 'div', 'do4u-job' );
 		if ( opened.thumb ) {
-			var image = el( 'img' );
-			image.src = opened.thumb;
-			image.alt = '';
-			figure.appendChild( image );
+			var thumb = el( 'img' );
+			thumb.src = opened.thumb;
+			thumb.alt = '';
+			figure.appendChild( thumb );
 		}
 		var facts = el( 'div' );
 		facts.appendChild( el( 'p', 'do4u-offer-heading', opened.name || '' ) );
 		facts.appendChild( el( 'p', '', opened.current ? t( 'jobCurrent' ) + ' ' + opened.current : t( 'jobNoCurrent' ) ) );
 		if ( opened.price ) {
 			facts.appendChild( el( 'p', '', t( 'jobPrice' ) + ' ' + opened.price ) );
+		}
+		/* What the server would send, checked when the dialog opened: a file that cannot go is named before the click. */
+		var image = opened.image || null;
+		if ( image && image.ok ) {
+			facts.appendChild( el( 'p', 'do4u-meta', t( 'jobFile' ).replace( '%1$s', String( image.type || '' ) ).replace( '%2$s', String( image.size || '' ) ) ) );
+			if ( image.resized ) {
+				facts.appendChild( el( 'p', 'do4u-meta', t( 'jobResized' ) ) );
+			}
 		}
 		var start = el( 'button', 'button button-primary', t( 'jobStart' ) );
 		start.type = 'button';
@@ -526,7 +558,13 @@
 		host.appendChild( figure );
 		var line = el( 'p', 'do4u-status' );
 		line.setAttribute( 'role', 'status' );
+		line.setAttribute( 'aria-live', 'polite' );
 		host.appendChild( line );
+		if ( image && ! image.ok ) {
+			line.textContent = String( image.message || t( 'failed' ) );
+			line.classList.add( 'do4u-error' );
+			start.disabled = true;
+		}
 		var offers = el( 'section', 'do4u-offers' );
 		offers.hidden = true;
 		offers.setAttribute( 'aria-live', 'polite' );
@@ -535,8 +573,13 @@
 		var problem = function ( text ) {
 			line.textContent = text;
 			line.classList.add( 'do4u-error' );
+			line.removeAttribute( 'aria-busy' );
 			start.disabled = false;
 		};
+		/* A check that is due while the tab is in the background waits here until the tab is visible again. */
+		var waiting = null;
+		var failures = 0;
+		var check;
 		var poll = function ( job, round ) {
 			if ( ! host.isConnected ) {
 				return;
@@ -548,27 +591,76 @@
 			// With some spread, so that many open windows do not ask at the same moment.
 			var wait = Math.min( 3000 + round * 250, 10000 ) + Math.floor( Math.random() * 800 );
 			setTimeout( function () {
-				post( 'do4u_wp_job_status', { job: job } ).then( function ( answer ) {
-					if ( ! answer.ok ) {
-						problem( answer.data.message || t( 'network' ) );
-						return;
-					}
-					if ( 'done' === answer.data.status ) {
-						line.textContent = t( 'jobDone' );
-						renderOffers( offers, opened, answer.data.result, closeHost );
-						return;
-					}
-					if ( 'failed' === answer.data.status ) {
-						opened.request = '';
-						problem( answer.data.message || t( 'failed' ) );
-						return;
-					}
-					poll( job, round + 1 );
-				} ).catch( function () {
-					poll( job, round + 1 );
-				} );
+				if ( document.hidden ) {
+					waiting = { job: job, round: round };
+					line.textContent = t( 'jobPaused' );
+					return;
+				}
+				check( job, round );
 			}, wait );
 		};
+		check = function ( job, round ) {
+			if ( ! host.isConnected ) {
+				return;
+			}
+			line.setAttribute( 'aria-busy', 'true' );
+			post( 'do4u_wp_job_status', { job: job } ).then( function ( answer ) {
+				failures = 0;
+				if ( ! answer.ok ) {
+					problem( answer.data.message || t( 'network' ) );
+					if ( passing( answer.data.code ) ) {
+						retryAfter( line, function () {
+							line.classList.remove( 'do4u-error' );
+							line.textContent = t( 'jobRunning' );
+							start.disabled = true;
+							check( job, round + 1 );
+						} );
+					}
+					return;
+				}
+				if ( 'done' === answer.data.status ) {
+					line.removeAttribute( 'aria-busy' );
+					line.textContent = t( 'jobDone' );
+					renderOffers( offers, opened, answer.data.result, closeHost );
+					return;
+				}
+				if ( 'failed' === answer.data.status ) {
+					opened.request = '';
+					problem( answer.data.message || t( 'failed' ) );
+					return;
+				}
+				line.textContent = t( 'jobRunning' );
+				poll( job, round + 1 );
+			} ).catch( function () {
+				failures++;
+				if ( failures < 3 ) {
+					poll( job, round + 1 );
+					return;
+				}
+				// Three times no answer: say so and let the user decide when to ask again. The job keeps running.
+				failures = 0;
+				problem( t( 'jobStuck' ) );
+				start.disabled = true;
+				retryAfter( line, function () {
+					line.classList.remove( 'do4u-error' );
+					line.textContent = t( 'jobRunning' );
+					check( job, round + 1 );
+				} );
+			} );
+		};
+		document.addEventListener( 'visibilitychange', function onVisible() {
+			if ( ! host.isConnected ) {
+				document.removeEventListener( 'visibilitychange', onVisible );
+				return;
+			}
+			if ( ! document.hidden && waiting ) {
+				// Back in the tab: ask at once instead of waiting for the next turn.
+				var due = waiting;
+				waiting = null;
+				line.textContent = t( 'jobRunning' );
+				check( due.job, due.round );
+			}
+		} );
 		var fresh = function () {
 			var bytes = new Uint8Array( 16 );
 			window.crypto.getRandomValues( bytes );
@@ -610,6 +702,11 @@
 			if ( ! answer.ok ) {
 				status.textContent = answer.data.message || t( 'failed' );
 				status.classList.add( 'do4u-error' );
+				if ( passing( answer.data.code ) ) {
+					retryAfter( status, function () {
+						mount( host, request, closeHost );
+					} );
+				}
 				return;
 			}
 			var opened = answer.data;
@@ -625,6 +722,10 @@
 				( opened.notices || [] ).forEach( function ( notice ) {
 					host.appendChild( el( 'p', 'do4u-notice', notice ) );
 				} );
+				/* Price from the stored catalog; the form at do4u.eu shows the binding price before the start. */
+				if ( opened.price ) {
+					host.appendChild( el( 'p', 'do4u-meta do4u-price', t( 'price' ) + ' ' + opened.price ) );
+				}
 				var widget = el( 'div', 'do4u-widget' );
 				widget.setAttribute( 'data-do4u-widget', opened.widget );
 				widget.dataset.tool = opened.tool;
@@ -670,8 +771,11 @@
 				status.classList.add( 'do4u-error' );
 			} );
 		} ).catch( function () {
-			status.textContent = t( 'failed' );
+			status.textContent = t( 'network' );
 			status.classList.add( 'do4u-error' );
+			retryAfter( status, function () {
+				mount( host, request, closeHost );
+			} );
 		} );
 	}
 
@@ -998,6 +1102,7 @@
 				drawResults();
 			} ).catch( function () {
 				line.textContent = t( 'network' );
+				retryAfter( line, search );
 			} );
 		}
 		query.addEventListener( 'input', function () {
@@ -1050,13 +1155,24 @@
 
 	function setupBalance() {
 		var box = document.querySelector( '[data-do4u-balance]' );
-		if ( box ) {
-			post( 'do4u_wp_balance', {} ).then( function ( answer ) {
-				box.textContent = answer.data.text || answer.data.message || t( 'network' );
-			} ).catch( function () {
-				box.textContent = t( 'network' );
-			} );
+		if ( ! box ) {
+			return;
 		}
+		var failed = function ( text ) {
+			box.textContent = text;
+			box.classList.add( 'do4u-error' );
+			retryAfter( box, setupBalance );
+		};
+		box.classList.remove( 'do4u-error' );
+		post( 'do4u_wp_balance', {} ).then( function ( answer ) {
+			if ( ! answer.ok ) {
+				failed( answer.data.message || t( 'network' ) );
+				return;
+			}
+			box.textContent = answer.data.text || '';
+		} ).catch( function () {
+			failed( t( 'network' ) );
+		} );
 	}
 
 	/* Buttons with data-do4u-confirm ask in an own dialog before their form is sent. */
@@ -1113,7 +1229,18 @@
 
 	document.addEventListener( 'click', function ( event ) {
 		var ask = event.target.closest && event.target.closest( '[data-do4u-confirm]' );
-		if ( ask && 'function' === typeof HTMLDialogElement ) {
+		if ( ask && 'function' !== typeof HTMLDialogElement ) {
+			// Without a dialog there is no way to ask first: nothing is sent, and the page says why.
+			event.preventDefault();
+			var note = ask.parentNode && ask.parentNode.querySelector( '.do4u-nodialog' );
+			if ( ! note ) {
+				note = el( 'p', 'do4u-nodialog do4u-error', t( 'noDialog' ) );
+				note.setAttribute( 'role', 'alert' );
+				ask.after( note );
+			}
+			return;
+		}
+		if ( ask ) {
 			if ( ask.getAttribute( 'data-do4u-confirmed' ) ) {
 				ask.removeAttribute( 'data-do4u-confirmed' );
 				return;

@@ -80,5 +80,6 @@ if ( is_multisite() ) {
 // User meta of all users at once (user meta is shared by all sites of a network).
 delete_metadata( 'user', 0, '_do4u_wp_state', '', true );
 delete_metadata( 'user', 0, 'do4u_shop_notice', '', true );
+delete_metadata( 'user', 0, 'do4u_shop_notice_hidden', '', true );
 
 unset( $do4u_blog, $do4u_clean_site );

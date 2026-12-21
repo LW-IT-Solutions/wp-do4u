@@ -89,6 +89,12 @@ final class Do4u_Ajax {
 		self::guard();
 		try {
 			$place = Do4u_Places::build( sanitize_key( self::field( 'tool' ) ), sanitize_key( self::field( 'preset' ) ), self::context() );
+			// Price and budget only from what is stored already (catalog 6 h, balance and budget from the last check):
+			// opening a tool asks do4u.eu nothing but the session token.
+			$item             = Do4u_Catalog::cached_item( (string) $place['tool'] );
+			$place['price']   = $place['price'] ?? ( null === $item ? '' : Do4u_Catalog::price_text( $item ) );
+			$warning          = Do4u_Connection::budget_warning( null === $item || ! isset( $item['credits'] ) ? null : (int) $item['credits'] );
+			$place['notices'] = '' === $warning ? $place['notices'] : array_merge( array( $warning ), $place['notices'] );
 			if ( 'job' === $place['mode'] ) {
 				wp_send_json_success( $place + array( 'request' => bin2hex( random_bytes( 16 ) ) ) );
 				return;
@@ -219,16 +225,12 @@ final class Do4u_Ajax {
 	/** Balance for the dashboard box. Separate request, so that a slow connection never holds up the dashboard. */
 	public static function balance(): void {
 		self::guard();
-		// The dashboard box asks at most every five minutes (GET /balance); in between the stored number is shown.
-		$balance = get_transient( 'do4u_wp_balance' );
-		if ( ! is_array( $balance ) ) {
-			try {
-				$balance = Do4u_Connection::balance();
-			} catch ( Do4u_Error $error ) {
-				self::fail( $error );
-				return;
-			}
-			set_transient( 'do4u_wp_balance', array( 'credits' => (int) ( $balance['credits'] ?? 0 ) ), 5 * MINUTE_IN_SECONDS );
+		// At most every five minutes GET /balance (the same stored answer as on the overview); in between the stored number is shown.
+		try {
+			$balance = Do4u_Connection::balance();
+		} catch ( Do4u_Error $error ) {
+			self::fail( $error );
+			return;
 		}
 		wp_send_json_success(
 			array(
