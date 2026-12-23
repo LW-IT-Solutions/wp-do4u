@@ -12,7 +12,7 @@
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: do4u
  * WC requires at least: 9.0
- * WC tested up to: 11.3
+ * WC tested up to: 11.4
  *
  * @package Do4u_WordPress
  */

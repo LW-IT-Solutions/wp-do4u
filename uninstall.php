@@ -40,11 +40,6 @@ $do4u_clean_site = static function (): void {
 	delete_post_meta_by_key( '_do4u_wp_source' );
 	delete_post_meta_by_key( '_do4u_wp_job' );
 	delete_transient( 'do4u_wp_balance' );
-	// Per-user entries of this site (old locks, notices, which user started an alt text job), all at once.
-	foreach ( array( 'do4u_wp_lock_', 'do4u_shop_lock_', '_transient_do4u_wp_notice_', '_transient_timeout_do4u_wp_notice_', '_transient_do4u_wp_job_', '_transient_timeout_do4u_wp_job_' ) as $prefix ) {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Uninstall: removes the plugin's own options by prefix.
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) );
-	}
 	// Shop tools.
 	$batches = get_option( 'do4u_shop_batch_index', array() );
 	foreach ( is_array( $batches ) ? $batches : array() as $batch ) {
@@ -59,6 +54,12 @@ $do4u_clean_site = static function (): void {
 	delete_transient( 'do4u_shop_balance' );
 	foreach ( array( '_do4u_shop_history', '_do4u_shop_seo_title', '_do4u_shop_meta_description' ) as $meta ) {
 		delete_post_meta_by_key( $meta );
+	}
+	// Everything left by prefix, all at once: old locks, notices, which user started an alt text job, and batches that are
+	// missing in the index because two users created one at the same moment.
+	foreach ( array( 'do4u_wp_lock_', 'do4u_shop_lock_', 'do4u_shop_batch_', '_transient_do4u_wp_notice_', '_transient_timeout_do4u_wp_notice_', '_transient_do4u_wp_job_', '_transient_timeout_do4u_wp_job_' ) as $prefix ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Uninstall: removes the plugin's own options by prefix.
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) );
 	}
 };
 
